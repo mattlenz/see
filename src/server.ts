@@ -139,26 +139,22 @@ function renderUI(
   }
   .file-content {
     margin-bottom: 0.75rem;
-    user-select: none;
-    -webkit-user-select: none;
     cursor: crosshair;
+  }
+  .file-content ::selection {
+    background: #ddf4ff;
   }
   .file-content img {
     max-width: 100%;
     height: auto;
   }
-  .file-content .sel-highlight {
+  .file-content .has-ann {
     background: #ddf4ff;
-    outline: 2px solid #54aeff;
     border-radius: 4px;
-    cursor: crosshair;
+    padding: 0 0.15em;
+    display: inline;
   }
-  .file-content .sel-highlight.has-ann {
-    background: #ddf4ff;
-    outline: 2px solid #54aeff;
-    border-radius: 4px;
-  }
-  .file-content .sel-highlight.has-ann::after {
+  .file-content .has-ann::after {
     content: "●";
     font-size: 0.6rem;
     color: #0969da;
@@ -360,12 +356,13 @@ function renderUI(
   renderMarkdown();
   renderCode();
 
-  // ── Text selection → annotation (inline) ────────────────────────────
+  // ── Text selection → annotation ─────────────────────────────────────
+  // No DOM modification — selection is stored as TextQuoteSelector data
+  // and visual feedback uses a class on the parent block element.
+
   var selectionAnnotations = {};
-  var currentSel = null; // { file, exact, prefix, suffix, range }
 
   document.addEventListener("mouseup", function (e) {
-    // Only handle selections inside file-content
     var contentEl = e.target.closest(".file-content");
     if (!contentEl) return;
     if (e.target.closest(".ann-inline")) return;
@@ -377,18 +374,12 @@ function renderUI(
     var file = fileName.textContent.trim();
 
     var sel = window.getSelection();
-    if (!sel || sel.isCollapsed || sel.toString().trim().length === 0) {
-      return;
-    }
+    if (!sel || sel.isCollapsed || sel.toString().trim().length === 0) return;
 
     var exact = sel.toString().trim();
     if (exact.length > 500) exact = exact.slice(0, 500);
 
-    // Remove existing annotation input in this section
-    var existing = fileSection.querySelector(".ann-inline");
-    if (existing) existing.remove();
-
-    // Get context from the content element's text
+    // Get context from the content element's full text
     var range = sel.getRangeAt(0);
     var fullText = contentEl.textContent || "";
     var startOffset = fullText.indexOf(exact);
@@ -398,23 +389,18 @@ function renderUI(
       suffix = fullText.slice(startOffset + exact.length, startOffset + exact.length + 40);
     }
 
-    // Highlight the selected range
-    var span = document.createElement("span");
-    span.className = "sel-highlight";
-    try {
-      range.surroundContents(span);
-    } catch (e) {
-      // If surroundContents fails (non-text node), wrap manually
-      var wrapper = document.createElement("span");
-      wrapper.className = "sel-highlight";
-      range.extractContents();
-      wrapper.appendChild(range.extractContents());
-      range.insertNode(wrapper);
+    // Find the nearest block parent to anchor the input
+    var block = range.startContainer;
+    while (block && block !== contentEl && block.parentNode !== contentEl) {
+      block = block.parentNode;
     }
+    if (block === contentEl || !block) block = range.startContainer.parentNode;
 
-    currentSel = { file: file, exact: exact, prefix: prefix, suffix: suffix, range: range };
+    // Remove existing input in this block
+    var existing = block.querySelector ? block.querySelector(".ann-inline") : null;
+    if (existing) existing.remove();
 
-    // Create inline input below the selection
+    // Create inline input after the block element
     var inlineDiv = document.createElement("div");
     inlineDiv.className = "ann-inline";
 
@@ -428,36 +414,26 @@ function renderUI(
     saveBtn.textContent = "Save";
     inlineDiv.appendChild(saveBtn);
 
-    // Insert after the highlighted span
-    if (span.parentNode) {
-      span.parentNode.insertBefore(inlineDiv, span.nextSibling);
+    // Insert after the block element
+    if (block.parentNode) {
+      block.parentNode.insertBefore(inlineDiv, block.nextSibling);
     }
     input.focus();
 
     function saveAnnotation() {
       var note = input.value.trim();
-      if (note.length > 0 && currentSel) {
-        if (!selectionAnnotations[currentSel.file]) {
-          selectionAnnotations[currentSel.file] = [];
-        }
-        selectionAnnotations[currentSel.file].push({
-          exact: currentSel.exact,
-          prefix: currentSel.prefix,
-          suffix: currentSel.suffix,
+      if (note.length > 0) {
+        if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
+        selectionAnnotations[file].push({
+          exact: exact,
+          prefix: prefix,
+          suffix: suffix,
           text: note,
         });
-        // Mark highlight as having an annotation
-        span.classList.add("has-ann");
-      } else {
-        // Remove highlight if no annotation
-        var parent = span.parentNode;
-        if (parent) {
-          while (span.firstChild) parent.insertBefore(span.firstChild, span);
-          parent.removeChild(span);
-        }
+        // Visual feedback: add class to the block
+        block.classList.add("has-ann");
       }
       inlineDiv.remove();
-      currentSel = null;
       sel.removeAllRanges();
     }
 

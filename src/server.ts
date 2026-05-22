@@ -129,6 +129,7 @@ function renderUI(
     margin-bottom: 2rem;
     position: relative;
     overflow: visible;
+    padding-right: 300px;
   }
   .file-name {
     font-size: 0.85rem;
@@ -200,7 +201,8 @@ function renderUI(
     cursor: pointer;
   }
   .ann-card {
-    position: fixed;
+    position: absolute;
+    right: 0;
     width: 260px;
     z-index: 25;
     background: #fff;
@@ -440,16 +442,6 @@ function renderUI(
     for (var i = 0; i < cards.length; i++) cards[i].remove();
   }
 
-  function getContentRight() {
-    // Returns the right edge of the centered content area (for fixed-position cards)
-    var body = document.body;
-    var bodyRect = body.getBoundingClientRect();
-    // body has max-width: 960px and margin: 0 auto
-    var contentWidth = Math.min(960, bodyRect.width);
-    var leftMargin = Math.max(0, (bodyRect.width - contentWidth) / 2);
-    return leftMargin + contentWidth;
-  }
-
   function getTextContext(contentEl, exact) {
     var fullText = contentEl.textContent || "";
     var startOffset = fullText.indexOf(exact);
@@ -482,10 +474,6 @@ function renderUI(
     marker.dataset.idx = idx;
     marker.addEventListener("click", function (e) {
       e.stopPropagation();
-      // Recalculate element position (user may have scrolled)
-      var curRect = firstEl.getBoundingClientRect();
-      var cardTop = curRect.top;
-
       // Close any other open cards in this section
       var open = fileSection.querySelectorAll(".ann-card");
       for (var i = 0; i < open.length; i++) open[i].remove();
@@ -496,8 +484,7 @@ function renderUI(
         if (data.text) {
           var card = document.createElement("div");
           card.className = "ann-card";
-          card.style.top = cardTop + "px";
-          card.style.left = getContentRight() + "px";
+          card.style.top = top + "px";
           var textEl = document.createElement("div");
           textEl.className = "ann-card-text";
           textEl.textContent = data.text;
@@ -510,8 +497,7 @@ function renderUI(
       // Open input card
       var card = document.createElement("div");
       card.className = "ann-card";
-      card.style.top = cardTop + "px";
-      card.style.left = getContentRight() + "px";
+      card.style.top = top + "px";
 
       var input = document.createElement("input");
       input.type = "text";

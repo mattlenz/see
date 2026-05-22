@@ -175,6 +175,7 @@ function renderUI(
   }
   .ann-marker {
     position: absolute;
+    right: -36px;
     width: 28px;
     height: 28px;
     border-radius: 50%;
@@ -201,6 +202,7 @@ function renderUI(
   }
   .ann-card {
     position: absolute;
+    right: -36px;
     width: 260px;
     z-index: 25;
     background: #fff;
@@ -453,11 +455,10 @@ function renderUI(
   }
 
   function addMarker(fileSection, firstEl, file, exact, prefix, suffix) {
-    // Position marker at top-right corner of the first selected element
+    // Calculate position relative to fileSection
     var sectionRect = fileSection.getBoundingClientRect();
     var elRect = firstEl.getBoundingClientRect();
-    var top = elRect.top - sectionRect.top - 14; // center of circle at element top
-    var left = elRect.right - sectionRect.left - 14; // center of circle at element right
+    var top = elRect.top - sectionRect.top + fileSection.scrollTop;
 
     if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
     var idx = selectionAnnotations[file].length;
@@ -467,7 +468,6 @@ function renderUI(
     marker.className = "ann-marker";
     marker.textContent = "+";
     marker.style.top = top + "px";
-    marker.style.left = left + "px";
     marker.dataset.file = file;
     marker.dataset.idx = idx;
     marker.addEventListener("click", function (e) {
@@ -483,7 +483,6 @@ function renderUI(
           var card = document.createElement("div");
           card.className = "ann-card";
           card.style.top = top + "px";
-          card.style.left = (left + 36) + "px";
           var textEl = document.createElement("div");
           textEl.className = "ann-card-text";
           textEl.textContent = data.text;
@@ -497,7 +496,6 @@ function renderUI(
       var card = document.createElement("div");
       card.className = "ann-card";
       card.style.top = top + "px";
-      card.style.left = (left + 36) + "px";
 
       var input = document.createElement("input");
       input.type = "text";

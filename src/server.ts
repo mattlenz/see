@@ -464,103 +464,96 @@ function renderUI(
     return { prefix: "", suffix: "" };
   }
 
-  function addMarker(fileSection, firstEl, file, exact, prefix, suffix) {
-    // Calculate position relative to fileSection
-    var sectionRect = fileSection.getBoundingClientRect();
-    var elRect = firstEl.getBoundingClientRect();
-    var top = elRect.top - sectionRect.top + fileSection.scrollTop;
-
+  function openCard(fileSection, firstEl, hitEls, file, exact, prefix, suffix) {
     if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
     var idx = selectionAnnotations[file].length;
     selectionAnnotations[file].push({ exact: exact, prefix: prefix, suffix: suffix, text: "" });
 
-    var marker = document.createElement("button");
-    marker.className = "ann-marker";
-    marker.textContent = "+";
-    marker.style.top = top + "px";
-    marker.dataset.file = file;
-    marker.dataset.idx = idx;
-    marker.addEventListener("click", function (e) {
-      e.stopPropagation();
-      // Close any other open cards in this section
-      var open = fileSection.querySelectorAll(".ann-card");
-      for (var i = 0; i < open.length; i++) open[i].remove();
+    // Close any existing card in this section
+    var existing = fileSection.querySelectorAll(".ann-card");
+    for (var i = 0; i < existing.length; i++) existing[i].remove();
 
-      if (marker.classList.contains("saved")) {
-        // Already saved — show read-only text
-        var data = selectionAnnotations[file][idx];
-        if (data.text) {
-          var card = document.createElement("div");
-          card.className = "ann-card";
-          card.style.top = top + "px";
-          var textEl = document.createElement("div");
-          textEl.className = "ann-card-text";
-          textEl.textContent = data.text;
-          card.appendChild(textEl);
-          fileSection.appendChild(card);
-        }
-        return;
-      }
+    // Position card at the element's current viewport position
+    var elRect = firstEl.getBoundingClientRect();
 
-      // Open input card
-      var card = document.createElement("div");
-      card.className = "ann-card";
-      card.style.top = top + "px";
+    var card = document.createElement("div");
+    card.className = "ann-card";
+    card.style.top = elRect.top + "px";
 
-      var input = document.createElement("input");
-      input.type = "text";
-      input.placeholder = "Add note…";
-      card.appendChild(input);
+    var input = document.createElement("input");
+    input.type = "text";
+    input.placeholder = "Add note…";
+    card.appendChild(input);
 
-      var actions = document.createElement("div");
-      actions.className = "ann-card-actions";
+    var actions = document.createElement("div");
+    actions.className = "ann-card-actions";
 
-      var cancelBtn = document.createElement("button");
-      cancelBtn.className = "ann-card-cancel";
-      cancelBtn.textContent = "Cancel";
-      actions.appendChild(cancelBtn);
+    var cancelBtn = document.createElement("button");
+    cancelBtn.className = "ann-card-cancel";
+    cancelBtn.textContent = "Cancel";
+    actions.appendChild(cancelBtn);
 
-      var saveBtn = document.createElement("button");
-      saveBtn.className = "ann-card-save";
-      saveBtn.textContent = "Save";
-      actions.appendChild(saveBtn);
+    var saveBtn = document.createElement("button");
+    saveBtn.className = "ann-card-save";
+    saveBtn.textContent = "Save";
+    actions.appendChild(saveBtn);
 
-      card.appendChild(actions);
+    card.appendChild(actions);
 
-      fileSection.appendChild(card);
-      input.focus();
+    fileSection.appendChild(card);
+    input.focus();
 
-      function saveAnnotation() {
-        var note = input.value.trim();
-        if (note.length > 0) {
-          selectionAnnotations[file][idx].text = note;
-          marker.textContent = "\u2713";
-          marker.classList.add("saved");
-          // Change highlighted elements from active to saved
-          var active = fileSection.querySelectorAll(".ann-active");
-          for (var i = 0; i < active.length; i++) {
-            active[i].classList.remove("ann-active");
-            active[i].classList.add("ann-saved");
+    function saveAnnotation() {
+      var note = input.value.trim();
+      if (note.length > 0) {
+        selectionAnnotations[file][idx].text = note;
+        // Create a saved marker (✓) at the element's position
+        var sRect = fileSection.getBoundingClientRect();
+        var eRect = firstEl.getBoundingClientRect();
+        var mTop = eRect.top - sRect.top + fileSection.scrollTop;
+        var marker = document.createElement("button");
+        marker.className = "ann-marker saved";
+        marker.textContent = "\u2713";
+        marker.style.top = mTop + "px";
+        marker.dataset.file = file;
+        marker.dataset.idx = idx;
+        marker.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var data = selectionAnnotations[file][idx];
+          if (data && data.text) {
+            var c = document.createElement("div");
+            c.className = "ann-card";
+            c.style.top = firstEl.getBoundingClientRect().top + "px";
+            c.textContent = data.text;
+            c.style.padding = "0.75rem";
+            c.style.fontSize = "0.85rem";
+            fileSection.appendChild(c);
+            setTimeout(function () { c.remove(); }, 3000);
           }
+        });
+        fileSection.appendChild(marker);
+
+        // Change highlights
+        for (var i = 0; i < hitEls.length; i++) {
+          hitEls[i].classList.remove("ann-active");
+          hitEls[i].classList.add("ann-saved");
         }
-        card.remove();
+      } else {
+        for (var i = 0; i < hitEls.length; i++) hitEls[i].classList.remove("ann-active");
       }
+      card.remove();
+    }
 
-      function cancelAnnotation() {
-        marker.remove();
-        var active = fileSection.querySelectorAll(".ann-active");
-        for (var i = 0; i < active.length; i++) active[i].classList.remove("ann-active");
-        card.remove();
-      }
+    function cancelAnnotation() {
+      for (var i = 0; i < hitEls.length; i++) hitEls[i].classList.remove("ann-active");
+      card.remove();
+    }
 
-      saveBtn.addEventListener("click", saveAnnotation);
-      cancelBtn.addEventListener("click", cancelAnnotation);
-      input.addEventListener("keydown", function (ev) {
-        if (ev.key === "Enter") { ev.preventDefault(); saveAnnotation(); }
-      });
+    saveBtn.addEventListener("click", saveAnnotation);
+    cancelBtn.addEventListener("click", cancelAnnotation);
+    input.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); saveAnnotation(); }
     });
-
-    fileSection.appendChild(marker);
   }
 
   // ── Box selection + click toggle ──────────────────────────────────
@@ -657,7 +650,7 @@ function renderUI(
         target.classList.add("ann-active");
         var exact = (target.textContent || "").trim().slice(0, 300);
         var ctx2 = getTextContext(ctx.contentEl, exact);
-        addMarker(ctx.fileSection, target, ctx.file, exact, ctx2.prefix, ctx2.suffix);
+        openCard(ctx.fileSection, target, [target], ctx.file, exact, ctx2.prefix, ctx2.suffix);
       }
       return;
     }
@@ -687,7 +680,7 @@ function renderUI(
     clearHighlights(ctx.fileSection);
     for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.add("ann-active");
     var ctx2 = getTextContext(ctx.contentEl, exact);
-    addMarker(ctx.fileSection, hitEls[0], ctx.file, exact, ctx2.prefix, ctx2.suffix);
+    openCard(ctx.fileSection, hitEls[0], hitEls, ctx.file, exact, ctx2.prefix, ctx2.suffix);
   });
 
   // ── Browser close → cancel ─────────────────────────────────────────

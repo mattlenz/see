@@ -367,6 +367,8 @@ function renderUI(
   var selectionAnnotations = {};
   var dragState = null;
   var selBox = null;
+  var clickTimer = 0;
+  var clickCount = 0;
 
   function getContentContext(e) {
     var contentEl = e.target.closest(".file-content");
@@ -382,7 +384,13 @@ function renderUI(
 
   document.addEventListener("mousedown", function (e) {
     var ctx = getContentContext(e);
-    if (!ctx) return;
+    if (!ctx) {
+      clickCount = 0;
+      return;
+    }
+    var now = Date.now();
+    if (now - clickTimer < 500) { clickCount++; } else { clickCount = 1; }
+    clickTimer = now;
     dragState = { startX: e.clientX, startY: e.clientY, ctx: ctx };
     selBox = document.createElement("div");
     selBox.className = "sel-box";
@@ -433,11 +441,11 @@ function renderUI(
       if (!el) return;
 
       var target = null;
-      var clicks = e.detail || 1;
 
-      if (clicks >= 2) {
+      if (clickCount >= 2) {
         // Double-click → select all blocks in section
         target = ctx.fileSection;
+        clickCount = 0;
       } else {
         // Single click → select block under cursor
         target = el.closest(SELECTABLES);
@@ -447,9 +455,10 @@ function renderUI(
 
       if (target.classList.contains("ann-saved")) {
         target.classList.remove("ann-saved");
+        clickCount = 0;
       } else {
         clearHighlights(ctx.fileSection);
-        if (clicks >= 2) {
+        if (clickCount >= 2) {
           var allBlocks = ctx.contentEl.querySelectorAll(SELECTABLES);
           var blockArr = [];
           for (var b = 0; b < allBlocks.length; b++) {

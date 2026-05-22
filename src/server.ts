@@ -366,28 +366,87 @@ function renderUI(
   renderMarkdown();
   renderCode();
 
-  // ── Box selection → annotation ──────────────────────────────────────
-  // Drag creates a selection rectangle (like macOS desktop icon select).
-  // Elements intersecting the rect get highlighted.
-  // Annotations stored as TextQuoteSelector — no DOM mutation.
+  // ── Helpers for annotation UI ──────────────────────────────────────
+
+  function clearHighlights(fileSection) {
+    var els = fileSection.querySelectorAll(".ann-hover, .ann-hit, .ann-saved");
+    for (var i = 0; i < els.length; i++) {
+      els[i].classList.remove("ann-hover", "ann-hit", "ann-saved");
+    }
+    var inp = fileSection.querySelector(".ann-inline");
+    if (inp) inp.remove();
+  }
+
+  function getTextContext(contentEl, exact) {
+    var fullText = contentEl.textContent || "";
+    var startOffset = fullText.indexOf(exact);
+    if (startOffset >= 0) {
+      return {
+        prefix: fullText.slice(Math.max(0, startOffset - 40), startOffset),
+        suffix: fullText.slice(startOffset + exact.length, startOffset + exact.length + 40),
+      };
+    }
+    return { prefix: "", suffix: "" };
+  }
+
+  function showAnnotationInput(file, anchorEl, hitEls, contentEl, exact) {
+    var ctx = getTextContext(contentEl, exact);
+    var inlineDiv = document.createElement("div");
+    inlineDiv.className = "ann-inline";
+    var input = document.createElement("input");
+    input.type = "text";
+    input.placeholder = "Annotation…";
+    inlineDiv.appendChild(input);
+    var saveBtn = document.createElement("button");
+    saveBtn.className = "ann-save";
+    saveBtn.textContent = "Save";
+    inlineDiv.appendChild(saveBtn);
+    if (anchorEl.parentNode) anchorEl.parentNode.insertBefore(inlineDiv, anchorEl.nextSibling);
+    input.focus();
+
+    function saveAnnotation() {
+      var note = input.value.trim();
+      if (note.length > 0) {
+        if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
+        selectionAnnotations[file].push({ exact: exact, prefix: ctx.prefix, suffix: ctx.suffix, text: note });
+        for (var i = 0; i < hitEls.length; i++) {
+          hitEls[i].classList.remove("ann-hit");
+          hitEls[i].classList.add("ann-saved");
+        }
+      } else {
+        for (var i = 0; i < hitEls.length; i++) hitEls[i].classList.remove("ann-hit");
+      }
+      inlineDiv.remove();
+    }
+
+    saveBtn.addEventListener("click", saveAnnotation);
+    input.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); saveAnnotation(); }
+    });
+  }
+
+  // ── Box selection + click toggle ──────────────────────────────────
 
   var selectionAnnotations = {};
-  var dragState = null; // { startX, startY, fileSection, file, contentEl }
+  var dragState = null;
   var selBox = null;
 
-  document.addEventListener("mousedown", function (e) {
+  function getContentContext(e) {
     var contentEl = e.target.closest(".file-content");
-    if (!contentEl) return;
-    if (e.target.closest(".ann-inline")) return;
-
+    if (!contentEl || e.target.closest(".ann-inline")) return null;
     var fileSection = e.target.closest(".file-section");
-    if (!fileSection) return;
+    if (!fileSection) return null;
     var fileName = fileSection.querySelector(".file-name");
-    if (!fileName) return;
-    var file = fileName.textContent.trim();
+    if (!fileName) return null;
+    return { contentEl: contentEl, fileSection: fileSection, file: fileName.textContent.trim() };
+  }
 
-    dragState = { startX: e.clientX, startY: e.clientY, fileSection: fileSection, file: file, contentEl: contentEl };
+  var SELECTABLES = "p, h1, h2, h3, h4, h5, h6, li, pre, blockquote, td, th";
 
+  document.addEventListener("mousedown", function (e) {
+    var ctx = getContentContext(e);
+    if (!ctx) return;
+    dragState = { startX: e.clientX, startY: e.clientY, ctx: ctx };
     selBox = document.createElement("div");
     selBox.className = "sel-box";
     selBox.style.left = e.clientX + "px";
@@ -408,9 +467,9 @@ function renderUI(
     selBox.style.width = width + "px";
     selBox.style.height = height + "px";
 
-    // Live hit-test: highlight elements intersecting the current rect
-    var contentEl = dragState.contentEl;
-    var targets = contentEl.querySelectorAll("p, h1, h2, h3, h4, h5, h6, li, pre, blockquote, td, th");
+    // Live hit-test during drag
+    var contentEl = dragState.ctx.contentEl;
+    var targets = contentEl.querySelectorAll(SELECTABLES);
     var selRect = { left: left, top: top, right: left + width, bottom: top + height };
     for (var i = 0; i < targets.length; i++) {
       var r = targets[i].getBoundingClientRect();
@@ -424,15 +483,35 @@ function renderUI(
     var rect = selBox.getBoundingClientRect();
     selBox.remove();
     selBox = null;
-    var contentEl = dragState.contentEl;
-    var fileSection = dragState.fileSection;
-    var file = dragState.file;
+    var ctx = dragState.ctx;
     dragState = null;
 
-    if (rect.width < 5 && rect.height < 5) return;
+    // Remove live hover highlights
+    var allHover = ctx.contentEl.querySelectorAll(".ann-hover");
+    for (var k = 0; k < allHover.length; k++) allHover[k].classList.remove("ann-hover");
 
-    // Find elements intersecting the selection rectangle
-    var targets = contentEl.querySelectorAll("p, h1, h2, h3, h4, h5, h6, li, pre, blockquote, td, th");
+    // ── Click (no drag) → toggle single element ──────────────────────
+    if (rect.width < 5 && rect.height < 5) {
+      var el = document.elementFromPoint(rect.left, rect.top);
+      if (!el) return;
+      var block = el.closest(SELECTABLES);
+      if (!block || !ctx.contentEl.contains(block)) return;
+
+      if (block.classList.contains("ann-hit") || block.classList.contains("ann-saved")) {
+        block.classList.remove("ann-hit", "ann-saved");
+        var inp = ctx.fileSection.querySelector(".ann-inline");
+        if (inp) inp.remove();
+      } else {
+        clearHighlights(ctx.fileSection);
+        block.classList.add("ann-hit");
+        var exact = (block.textContent || "").trim().slice(0, 300);
+        showAnnotationInput(ctx.file, block, [block], ctx.contentEl, exact);
+      }
+      return;
+    }
+
+    // ── Drag → multi-select via intersecting elements ────────────────
+    var targets = ctx.contentEl.querySelectorAll(SELECTABLES);
     var hitEls = [];
     for (var i = 0; i < targets.length; i++) {
       var r = targets[i].getBoundingClientRect();
@@ -442,7 +521,7 @@ function renderUI(
     }
     if (hitEls.length === 0) return;
 
-    // Build TextQuoteSelector from hit element text
+    // Build TextQuoteSelector from hit elements
     var exact = "";
     for (var j = 0; j < hitEls.length && exact.length < 300; j++) {
       var t = (hitEls[j].textContent || "").trim();
@@ -453,58 +532,9 @@ function renderUI(
     }
     if (exact.length === 0) return;
 
-    var fullText = contentEl.textContent || "";
-    var startOffset = fullText.indexOf(exact);
-    var prefix = "", suffix = "";
-    if (startOffset >= 0) {
-      prefix = fullText.slice(Math.max(0, startOffset - 40), startOffset);
-      suffix = fullText.slice(startOffset + exact.length, startOffset + exact.length + 40);
-    }
-
-    // Remove live hover highlights, remove existing input, highlight final set
-    var allTargets = contentEl.querySelectorAll(".ann-hover");
-    for (var k = 0; k < allTargets.length; k++) allTargets[k].classList.remove("ann-hover");
-    var existing = fileSection.querySelector(".ann-inline");
-    if (existing) existing.remove();
-    var prev = fileSection.querySelectorAll(".ann-hit");
-    for (var k = 0; k < prev.length; k++) prev[k].classList.remove("ann-hit");
-
-    // Highlight hit elements
+    clearHighlights(ctx.fileSection);
     for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.add("ann-hit");
-
-    var lastHit = hitEls[hitEls.length - 1];
-    var inlineDiv = document.createElement("div");
-    inlineDiv.className = "ann-inline";
-    var input = document.createElement("input");
-    input.type = "text";
-    input.placeholder = "Annotation…";
-    inlineDiv.appendChild(input);
-    var saveBtn = document.createElement("button");
-    saveBtn.className = "ann-save";
-    saveBtn.textContent = "Save";
-    inlineDiv.appendChild(saveBtn);
-    if (lastHit.parentNode) lastHit.parentNode.insertBefore(inlineDiv, lastHit.nextSibling);
-    input.focus();
-
-    function saveAnnotation() {
-      var note = input.value.trim();
-      if (note.length > 0) {
-        if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
-        selectionAnnotations[file].push({ exact: exact, prefix: prefix, suffix: suffix, text: note });
-        for (var k = 0; k < hitEls.length; k++) {
-          hitEls[k].classList.remove("ann-hit");
-          hitEls[k].classList.add("ann-saved");
-        }
-      } else {
-        for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.remove("ann-hit");
-      }
-      inlineDiv.remove();
-    }
-
-    saveBtn.addEventListener("click", saveAnnotation);
-    input.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter") { ev.preventDefault(); saveAnnotation(); }
-    });
+    showAnnotationInput(ctx.file, hitEls[hitEls.length - 1], hitEls, ctx.contentEl, exact);
   });
 
   // ── Submit ───────────────────────────────────────────────────────────

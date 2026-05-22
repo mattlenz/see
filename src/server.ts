@@ -129,7 +129,6 @@ function renderUI(
     margin-bottom: 2rem;
     position: relative;
     overflow: visible;
-    padding-right: 300px;
   }
   .file-name {
     font-size: 0.85rem;
@@ -202,7 +201,6 @@ function renderUI(
   }
   .ann-card {
     position: absolute;
-    right: 0;
     width: 260px;
     z-index: 25;
     background: #fff;
@@ -485,6 +483,7 @@ function renderUI(
           var card = document.createElement("div");
           card.className = "ann-card";
           card.style.top = top + "px";
+          card.style.left = (left + 36) + "px";
           var textEl = document.createElement("div");
           textEl.className = "ann-card-text";
           textEl.textContent = data.text;
@@ -498,6 +497,7 @@ function renderUI(
       var card = document.createElement("div");
       card.className = "ann-card";
       card.style.top = top + "px";
+      card.style.left = (left + 36) + "px";
 
       var input = document.createElement("input");
       input.type = "text";

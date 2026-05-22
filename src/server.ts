@@ -177,30 +177,6 @@ function renderUI(
     gap: 0.35rem;
     align-items: flex-start;
   }
-  .ann-inline input {
-    flex: 1;
-    border: none;
-    border-bottom: 1px solid #d0d7de;
-    padding: 0.25rem 0.35rem;
-    font-family: inherit;
-    font-size: 0.85rem;
-    outline: none;
-    min-width: 100px;
-  }
-  .ann-inline input:focus {
-    border-bottom-color: #0969da;
-  }
-  .ann-inline .ann-save {
-    background: #0969da;
-    color: #fff;
-    border: none;
-    border-radius: 4px;
-    padding: 0.2rem 0.6rem;
-    font-size: 0.8rem;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .ann-inline .ann-save:hover { background: #0860ca; }
   .loading { color: #656d76; font-style: italic; }
   .code-body pre {
     background: #f6f8fa;
@@ -389,40 +365,13 @@ function renderUI(
     return { prefix: "", suffix: "" };
   }
 
-  function showAnnotationInput(file, anchorEl, hitEls, contentEl, exact) {
-    var ctx = getTextContext(contentEl, exact);
-    var inlineDiv = document.createElement("div");
-    inlineDiv.className = "ann-inline";
-    var input = document.createElement("input");
-    input.type = "text";
-    input.placeholder = "Annotation…";
-    inlineDiv.appendChild(input);
-    var saveBtn = document.createElement("button");
-    saveBtn.className = "ann-save";
-    saveBtn.textContent = "Save";
-    inlineDiv.appendChild(saveBtn);
-    if (anchorEl.parentNode) anchorEl.parentNode.insertBefore(inlineDiv, anchorEl.nextSibling);
-    input.focus();
-
-    function saveAnnotation() {
-      var note = input.value.trim();
-      if (note.length > 0) {
-        if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
-        selectionAnnotations[file].push({ exact: exact, prefix: ctx.prefix, suffix: ctx.suffix, text: note });
-        for (var i = 0; i < hitEls.length; i++) {
-          hitEls[i].classList.remove("ann-hit");
-          hitEls[i].classList.add("ann-saved");
-        }
-      } else {
-        for (var i = 0; i < hitEls.length; i++) hitEls[i].classList.remove("ann-hit");
-      }
-      inlineDiv.remove();
+  function addAnnotation(file, hitEls, exact, prefix, suffix) {
+    if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
+    selectionAnnotations[file].push({ exact: exact, prefix: prefix, suffix: suffix, text: "" });
+    for (var i = 0; i < hitEls.length; i++) {
+      hitEls[i].classList.remove("ann-hit");
+      hitEls[i].classList.add("ann-saved");
     }
-
-    saveBtn.addEventListener("click", saveAnnotation);
-    input.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter") { ev.preventDefault(); saveAnnotation(); }
-    });
   }
 
   // ── Box selection + click toggle ──────────────────────────────────
@@ -504,8 +453,10 @@ function renderUI(
       } else {
         clearHighlights(ctx.fileSection);
         block.classList.add("ann-hit");
+        block.classList.add("ann-saved");
         var exact = (block.textContent || "").trim().slice(0, 300);
-        showAnnotationInput(ctx.file, block, [block], ctx.contentEl, exact);
+        var ctx2 = getTextContext(ctx.contentEl, exact);
+        addAnnotation(ctx.file, [block], exact, ctx2.prefix, ctx2.suffix);
       }
       return;
     }
@@ -534,7 +485,9 @@ function renderUI(
 
     clearHighlights(ctx.fileSection);
     for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.add("ann-hit");
-    showAnnotationInput(ctx.file, hitEls[hitEls.length - 1], hitEls, ctx.contentEl, exact);
+    for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.add("ann-saved");
+    var ctx2 = getTextContext(ctx.contentEl, exact);
+    addAnnotation(ctx.file, hitEls, exact, ctx2.prefix, ctx2.suffix);
   });
 
   // ── Submit ───────────────────────────────────────────────────────────

@@ -37,15 +37,12 @@ describe("createServer", () => {
 
   test("returns 404 for unknown routes", async () => {
     const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
-
     const res = await fetch(`http://localhost:${server.port}/unknown`);
     expect(res.status).toBe(404);
-
     server.stop();
   });
 
   test("serves files from temp dir at GET /files/:name", async () => {
-    // Create a temp file
     const tmpDir = "/tmp/see-test-" + Date.now();
     Bun.spawnSync(["mkdir", "-p", tmpDir]);
     Bun.write(tmpDir + "/hello.md", "# Hello World");
@@ -59,17 +56,106 @@ describe("createServer", () => {
     const text = await res.text();
     expect(text).toContain("Hello World");
 
-    // Cleanup
     server.stop();
     Bun.spawnSync(["rm", "-rf", tmpDir]);
   });
 
-  test("returns 403 for path traversal", async () => {
+  test("GET /files/:name returns 404 for missing file", async () => {
+    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+    const res = await fetch(`http://localhost:${server.port}/files/nonexistent.md`);
+    expect(res.status).toBe(404);
+    server.stop();
+  });
+
+  test("path traversal returns 404 (URL normalized)", async () => {
+    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+    const res = await fetch(`http://localhost:${server.port}/files/../../etc/passwd`);
+    expect(res.status).toBe(404);
+    server.stop();
+  });
+
+  test("POST /submit returns ok and resolves promise", async () => {
     const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
 
-    const res = await fetch(`http://localhost:${server.port}/files/../../etc/passwd`);
-    // URL parser normalizes .. before our code sees it, so returns 404
-    expect(res.status).toBe(404);
+    const res = await fetch(`http://localhost:${server.port}/submit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        global: "Looks good",
+        files: [{ file: "doc.md", response: "Nice", annotations: [] }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+
+    const data = await server.response;
+    expect(data.global).toBe("Looks good");
+    expect(data.files).toHaveLength(1);
+    expect(data.files[0].file).toBe("doc.md");
+    expect(data.files[0].response).toBe("Nice");
+
+    server.stop();
+  });
+
+  test("POST /submit parses annotations", async () => {
+    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+
+    await fetch(`http://localhost:${server.port}/submit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        global: "",
+        files: [{
+          file: "doc.md",
+          response: "",
+          annotations: [
+            { exact: "hello", prefix: "say ", suffix: " world", text: "Change it" },
+          ],
+        }],
+      }),
+    });
+
+    const data = await server.response;
+    expect(data.files[0].annotations).toHaveLength(1);
+    expect(data.files[0].annotations![0].exact).toBe("hello");
+    expect(data.files[0].annotations![0].text).toBe("Change it");
+
+    server.stop();
+  });
+
+  test("POST /submit returns 400 for invalid JSON", async () => {
+    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+
+    const res = await fetch(`http://localhost:${server.port}/submit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "not-json",
+    });
+    expect(res.status).toBe(400);
+
+    server.stop();
+  });
+
+  test("POST /cancel invokes the onCancel callback", async () => {
+    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+
+    let cancelled = false;
+    server.onCancel(() => { cancelled = true; });
+
+    await fetch(`http://localhost:${server.port}/cancel`, { method: "POST" });
+
+    expect(cancelled).toBe(true);
+    server.stop();
+  });
+
+  test("POST /cancel returns ok", async () => {
+    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+
+    const res = await fetch(`http://localhost:${server.port}/cancel`, { method: "POST" });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
 
     server.stop();
   });

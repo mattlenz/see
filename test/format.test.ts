@@ -23,6 +23,7 @@ describe("formatOutput", () => {
     expect(result.total).toBe(1);
     expect(result.global).toBe("Overall looks good");
     expect(result.meta.exit).toBe("submitted");
+    expect(result.meta.duration_ms).toBe(1234);
   });
 
   test("creates Annotation for each file response", () => {
@@ -111,6 +112,7 @@ describe("formatOutput", () => {
 
   test("handles cancelled exit", () => {
     const data: SubmissionData = {
+      global: "",
       files: [],
     };
 
@@ -120,6 +122,7 @@ describe("formatOutput", () => {
 
     expect(result.meta.exit).toBe("cancelled");
     expect(result.total).toBe(0);
+    expect(result.first).toHaveLength(0);
   });
 
   test("every annotation has required W3C fields", () => {
@@ -136,11 +139,65 @@ describe("formatOutput", () => {
 
     for (const ann of result.first) {
       expect(ann.id).toBeTruthy();
+      expect(ann.id).toMatch(/^ann-\d+$/);
       expect(ann.type).toBe("Annotation");
-      expect(ann.motivation).toBeTruthy();
+      expect(ann.motivation).toBe("commenting");
       expect(ann.body.type).toBe("TextualBody");
       expect(ann.body.value).toBeTruthy();
       expect(ann.target.source).toBeTruthy();
     }
+  });
+
+  test("filters out empty selection annotations", () => {
+    const data: SubmissionData = {
+      files: [
+        {
+          file: "doc.md",
+          response: "",
+          annotations: [
+            { exact: "real", prefix: "", suffix: "", text: "" },
+            { exact: "real2", prefix: "", suffix: "", text: "Has text" },
+          ],
+        },
+      ],
+    };
+
+    const result = formatOutput(data, {
+      title: "t", prompt: "p", duration_ms: 0, exit: "submitted",
+    });
+
+    expect(result.total).toBe(1);
+    expect(result.first[0].body.value).toBe("Has text");
+  });
+
+  test("generates unique IDs for each annotation", () => {
+    const data: SubmissionData = {
+      files: [
+        { file: "a.md", response: "One", annotations: [] },
+        { file: "b.md", response: "Two", annotations: [] },
+        { file: "c.md", response: "", annotations: [
+          { exact: "x", prefix: "", suffix: "", text: "Three" },
+        ]},
+      ],
+    };
+
+    const result = formatOutput(data, {
+      title: "t", prompt: "p", duration_ms: 0, exit: "submitted",
+    });
+
+    const ids = result.first.map((a) => a.id);
+    expect(new Set(ids).size).toBe(ids.length); // all unique
+  });
+
+  test("multiple calls produce independent IDs", () => {
+    const data: SubmissionData = {
+      files: [{ file: "a.md", response: "X", annotations: [] }],
+    };
+
+    const r1 = formatOutput(data, { title: "t", prompt: "p", duration_ms: 0, exit: "submitted" });
+    const r2 = formatOutput(data, { title: "t", prompt: "p", duration_ms: 0, exit: "submitted" });
+
+    expect(r1.first[0].id).toBe("ann-1");
+    expect(r2.first[0].id).toBe("ann-1");
   });
 });

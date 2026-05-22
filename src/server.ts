@@ -230,7 +230,6 @@ function renderUI(
     border-bottom-color: #0969da;
   }
   .ann-card .ann-card-save {
-    margin-top: 0.35rem;
     background: #0969da;
     color: #fff;
     border: none;
@@ -238,10 +237,24 @@ function renderUI(
     padding: 0.25rem 0.75rem;
     font-size: 0.8rem;
     cursor: pointer;
-    display: block;
-    margin-left: auto;
   }
   .ann-card .ann-card-save:hover { background: #0860ca; }
+  .ann-card .ann-card-actions {
+    margin-top: 0.35rem;
+    display: flex;
+    gap: 0.35rem;
+    justify-content: flex-end;
+    align-items: center;
+  }
+  .ann-card .ann-card-cancel {
+    background: transparent;
+    color: #656d76;
+    border: none;
+    font-size: 0.8rem;
+    cursor: pointer;
+    padding: 0.25rem 0.5rem;
+  }
+  .ann-card .ann-card-cancel:hover { color: #cf222e; }
   @media (max-width: 768px) {
     .ann-marker, .ann-card { display: none; }
   }
@@ -489,10 +502,20 @@ function renderUI(
       input.placeholder = "Add note…";
       card.appendChild(input);
 
+      var actions = document.createElement("div");
+      actions.className = "ann-card-actions";
+
+      var cancelBtn = document.createElement("button");
+      cancelBtn.className = "ann-card-cancel";
+      cancelBtn.textContent = "Cancel";
+      actions.appendChild(cancelBtn);
+
       var saveBtn = document.createElement("button");
       saveBtn.className = "ann-card-save";
       saveBtn.textContent = "Save";
-      card.appendChild(saveBtn);
+      actions.appendChild(saveBtn);
+
+      card.appendChild(actions);
 
       fileSection.appendChild(card);
       input.focus();
@@ -507,7 +530,16 @@ function renderUI(
         card.remove();
       }
 
+      function cancelAnnotation() {
+        // Clear selection and marker. Data stays with empty text (filtered on output).
+        marker.remove();
+        var saved = fileSection.querySelectorAll(".ann-saved");
+        for (var i = 0; i < saved.length; i++) saved[i].classList.remove("ann-saved");
+        card.remove();
+      }
+
       saveBtn.addEventListener("click", saveAnnotation);
+      cancelBtn.addEventListener("click", cancelAnnotation);
       input.addEventListener("keydown", function (ev) {
         if (ev.key === "Enter") { ev.preventDefault(); saveAnnotation(); }
       });

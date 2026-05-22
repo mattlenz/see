@@ -537,6 +537,8 @@ function renderUI(
   document.addEventListener("mousedown", function (e) {
     var ctx = getContentContext(e);
     if (!ctx) {
+      // Click on marker or card → don't clear
+      if (e.target.closest(".ann-marker, .ann-card")) return;
       // Click outside content → clear all selections
       var allSections = document.querySelectorAll(".file-section");
       for (var s = 0; s < allSections.length; s++) clearHighlights(allSections[s]);

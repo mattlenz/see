@@ -432,33 +432,24 @@ function renderUI(
       var el = document.elementFromPoint(rect.left, rect.top);
       if (!el) return;
 
-      // Determine target level by click count
       var target = null;
       var clicks = e.detail || 1;
 
-      if (clicks === 1) {
-        // Single click → word/inline level
-        target = el.closest("strong, em, code, a, span, b, i, u");
-        if (!target || !ctx.contentEl.contains(target)) {
-          target = el.closest(SELECTABLES);
-        }
-      } else if (clicks === 2) {
-        // Double click → block level (paragraph, heading, list item)
-        target = el.closest(SELECTABLES);
-      } else {
-        // Triple click → all blocks in this section
+      if (clicks >= 2) {
+        // Double-click → select all blocks in section
         target = ctx.fileSection;
+      } else {
+        // Single click → select block under cursor
+        target = el.closest(SELECTABLES);
       }
 
       if (!target || !ctx.contentEl.contains(target)) return;
 
       if (target.classList.contains("ann-saved")) {
-        // Toggle off
         target.classList.remove("ann-saved");
       } else {
         clearHighlights(ctx.fileSection);
-        if (clicks >= 3) {
-          // Select all blocks in the section
+        if (clicks >= 2) {
           var allBlocks = ctx.contentEl.querySelectorAll(SELECTABLES);
           var blockArr = [];
           for (var b = 0; b < allBlocks.length; b++) {

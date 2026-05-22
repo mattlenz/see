@@ -125,7 +125,11 @@ function renderUI(
   header { margin-bottom: 2rem; user-select: none; -webkit-user-select: none; }
   h1 { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.25rem; }
   .prompt { color: #656d76; font-size: 1rem; }
-  .file-section { margin-bottom: 2rem; }
+  .file-section {
+    margin-bottom: 2rem;
+    position: relative;
+    overflow: visible;
+  }
   .file-name {
     font-size: 0.85rem;
     font-weight: 600;
@@ -165,11 +169,81 @@ function renderUI(
     border: 1px solid #0969da;
     border-radius: 3px;
   }
-  .ann-inline {
-    margin: 0.25rem 0 0.5rem 1.5rem;
+  .ann-marker {
+    position: absolute;
+    right: -36px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #0969da;
+    color: #fff;
+    border: none;
+    cursor: pointer;
+    z-index: 20;
     display: flex;
-    gap: 0.35rem;
-    align-items: flex-start;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    line-height: 1;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+    transition: background 0.15s;
+    padding: 0;
+  }
+  .ann-marker:hover { background: #0860ca; }
+  .ann-marker.saved {
+    background: #b6e3ff;
+    color: #0969da;
+    font-size: 0.65rem;
+    cursor: default;
+    box-shadow: none;
+  }
+  .ann-card {
+    position: absolute;
+    right: -36px;
+    width: 260px;
+    z-index: 25;
+    background: #fff;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    padding: 0.6rem 0.75rem;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  }
+  .ann-card .ann-card-text {
+    font-size: 0.78rem;
+    color: #656d76;
+    margin-bottom: 0.4rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .ann-card input {
+    width: 100%;
+    border: none;
+    border-bottom: 1px solid #d0d7de;
+    padding: 0.2rem 0;
+    font-family: inherit;
+    font-size: 0.85rem;
+    outline: none;
+  }
+  .ann-card input:focus {
+    border-bottom-color: #0969da;
+  }
+  .ann-card .ann-card-save {
+    margin-top: 0.35rem;
+    background: #0969da;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+    display: block;
+    margin-left: auto;
+  }
+  .ann-card .ann-card-save:hover { background: #0860ca; }
+  @media (max-width: 768px) {
+    .ann-marker, .ann-card { display: none; }
   }
   .loading { color: #656d76; font-style: italic; }
   .code-body pre {
@@ -343,8 +417,11 @@ function renderUI(
     for (var i = 0; i < els.length; i++) {
       els[i].classList.remove("ann-hover", "ann-saved");
     }
-    var inp = fileSection.querySelector(".ann-inline");
-    if (inp) inp.remove();
+    // Remove markers and cards
+    var markers = fileSection.querySelectorAll(".ann-marker");
+    for (var i = 0; i < markers.length; i++) markers[i].remove();
+    var cards = fileSection.querySelectorAll(".ann-card");
+    for (var i = 0; i < cards.length; i++) cards[i].remove();
   }
 
   function getTextContext(contentEl, exact) {
@@ -359,9 +436,84 @@ function renderUI(
     return { prefix: "", suffix: "" };
   }
 
-  function addAnnotation(file, hitEls, exact, prefix, suffix) {
+  function addMarker(fileSection, firstEl, file, exact, prefix, suffix) {
+    // Calculate position relative to fileSection
+    var sectionRect = fileSection.getBoundingClientRect();
+    var elRect = firstEl.getBoundingClientRect();
+    var top = elRect.top - sectionRect.top + fileSection.scrollTop;
+
     if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
+    var idx = selectionAnnotations[file].length;
     selectionAnnotations[file].push({ exact: exact, prefix: prefix, suffix: suffix, text: "" });
+
+    var marker = document.createElement("button");
+    marker.className = "ann-marker";
+    marker.textContent = "+";
+    marker.style.top = top + "px";
+    marker.dataset.file = file;
+    marker.dataset.idx = idx;
+    marker.addEventListener("click", function (e) {
+      e.stopPropagation();
+      // Close any other open cards in this section
+      var open = fileSection.querySelectorAll(".ann-card");
+      for (var i = 0; i < open.length; i++) open[i].remove();
+
+      if (marker.classList.contains("saved")) {
+        // Already saved — show read-only text
+        var data = selectionAnnotations[file][idx];
+        if (data.text) {
+          var card = document.createElement("div");
+          card.className = "ann-card";
+          card.style.top = top + "px";
+          var textEl = document.createElement("div");
+          textEl.className = "ann-card-text";
+          textEl.textContent = data.text;
+          card.appendChild(textEl);
+          fileSection.appendChild(card);
+        }
+        return;
+      }
+
+      // Open input card
+      var card = document.createElement("div");
+      card.className = "ann-card";
+      card.style.top = top + "px";
+
+      var quoteEl = document.createElement("div");
+      quoteEl.className = "ann-card-text";
+      quoteEl.textContent = '"' + exact.slice(0, 60) + (exact.length > 60 ? "…" : "") + '"';
+      card.appendChild(quoteEl);
+
+      var input = document.createElement("input");
+      input.type = "text";
+      input.placeholder = "Add note…";
+      card.appendChild(input);
+
+      var saveBtn = document.createElement("button");
+      saveBtn.className = "ann-card-save";
+      saveBtn.textContent = "Save";
+      card.appendChild(saveBtn);
+
+      fileSection.appendChild(card);
+      input.focus();
+
+      function saveAnnotation() {
+        var note = input.value.trim();
+        if (note.length > 0) {
+          selectionAnnotations[file][idx].text = note;
+          marker.textContent = "●";
+          marker.classList.add("saved");
+        }
+        card.remove();
+      }
+
+      saveBtn.addEventListener("click", saveAnnotation);
+      input.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") { ev.preventDefault(); saveAnnotation(); }
+      });
+    });
+
+    fileSection.appendChild(marker);
   }
 
   // ── Box selection + click toggle ──────────────────────────────────
@@ -453,7 +605,7 @@ function renderUI(
         target.classList.add("ann-saved");
         var exact = (target.textContent || "").trim().slice(0, 300);
         var ctx2 = getTextContext(ctx.contentEl, exact);
-        addAnnotation(ctx.file, [target], exact, ctx2.prefix, ctx2.suffix);
+        addMarker(ctx.fileSection, target, ctx.file, exact, ctx2.prefix, ctx2.suffix);
       }
       return;
     }
@@ -483,7 +635,7 @@ function renderUI(
     clearHighlights(ctx.fileSection);
     for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.add("ann-saved");
     var ctx2 = getTextContext(ctx.contentEl, exact);
-    addAnnotation(ctx.file, hitEls, exact, ctx2.prefix, ctx2.suffix);
+    addMarker(ctx.fileSection, hitEls[0], ctx.file, exact, ctx2.prefix, ctx2.suffix);
   });
 
   // ── Submit ───────────────────────────────────────────────────────────

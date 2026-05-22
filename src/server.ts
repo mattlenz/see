@@ -745,6 +745,7 @@ export function createServer(
     resolveResponse = resolve;
   });
 
+  let submitted = false;
   let cancelHandler: () => void = () => {};
 
   const server = Bun.serve({
@@ -801,6 +802,7 @@ export function createServer(
                 }))
               : [],
           };
+          submitted = true;
           resolveResponse(data);
           // Client shows its own thank-you, so just acknowledge
           return new Response(JSON.stringify({ ok: true }), {
@@ -813,7 +815,7 @@ export function createServer(
 
       // ── Cancel ───────────────────────────────────────────────────────
       if (url.pathname === "/cancel" && method === "POST") {
-        cancelHandler();
+        if (!submitted) cancelHandler();
         return new Response(JSON.stringify({ ok: true }), {
           headers: { "Content-Type": "application/json" },
         });

@@ -290,33 +290,113 @@ function renderUI(
   renderMarkdown();
   renderCode();
 
+  // ── Text selection → annotation ─────────────────────────────────────
+  var selectionAnnotations = {};
+
+  document.addEventListener("mouseup", function (e) {
+    var contentEl = e.target.closest(".file-content");
+    if (!contentEl) return;
+
+    var fileSection = e.target.closest(".file-section");
+    if (!fileSection) return;
+    var fileName = fileSection.querySelector(".file-name");
+    if (!fileName) return;
+    var file = fileName.textContent.trim();
+
+    var sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.toString().trim().length === 0) return;
+
+    var exact = sel.toString().trim();
+    if (exact.length > 500) exact = exact.slice(0, 500);
+
+    // Get context (prefix/suffix) from the content element's text
+    var range = sel.getRangeAt(0);
+    var fullText = contentEl.textContent || "";
+    var startOffset = fullText.indexOf(exact);
+    var prefix = "", suffix = "";
+    if (startOffset >= 0) {
+      prefix = fullText.slice(Math.max(0, startOffset - 40), startOffset);
+      suffix = fullText.slice(startOffset + exact.length, startOffset + exact.length + 40);
+    }
+
+    // Remove existing floating input
+    var existing = document.querySelector(".float-annotation");
+    if (existing) existing.remove();
+
+    // Floating input near the selection
+    var rect = range.getBoundingClientRect();
+    var floatEl = document.createElement("div");
+    floatEl.className = "float-annotation";
+    floatEl.style.cssText =
+      "position:fixed;z-index:100;background:#fff;border:1px solid #d0d7de;" +
+      "border-radius:6px;padding:0.5rem;box-shadow:0 4px 12px rgba(0,0,0,0.1);" +
+      "width:320px;left:" + Math.min(rect.left, window.innerWidth - 340) + "px;" +
+      "top:" + (rect.bottom + 8) + "px;";
+
+    // Show selected text
+    var highlight = document.createElement("div");
+    highlight.style.cssText =
+      "background:#ddf4ff;padding:0.25rem 0.5rem;border-radius:4px;" +
+      "font-size:0.8rem;margin-bottom:0.5rem;overflow:hidden;text-overflow:ellipsis;" +
+      "white-space:nowrap;max-width:100%;";
+    highlight.textContent = '"' + exact.slice(0, 80) + (exact.length > 80 ? "…" : "") + '"';
+    floatEl.appendChild(highlight);
+
+    var textarea = document.createElement("textarea");
+    textarea.rows = 2;
+    textarea.placeholder = "Add annotation…";
+    textarea.style.cssText =
+      "width:100%;border:none;outline:none;font-family:inherit;font-size:0.85rem;" +
+      "resize:none;min-height:2em;";
+    floatEl.appendChild(textarea);
+
+    var doneBtn = document.createElement("button");
+    doneBtn.textContent = "Done";
+    doneBtn.style.cssText =
+      "margin-top:0.35rem;background:#0969da;color:#fff;border:none;" +
+      "border-radius:4px;padding:0.25rem 0.75rem;font-size:0.8rem;cursor:pointer;" +
+      "display:block;margin-left:auto;";
+    floatEl.appendChild(doneBtn);
+
+    document.body.appendChild(floatEl);
+    textarea.focus();
+
+    doneBtn.addEventListener("click", function () {
+      var note = textarea.value.trim();
+      if (note.length > 0) {
+        if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
+        selectionAnnotations[file].push({
+          exact: exact,
+          prefix: prefix,
+          suffix: suffix,
+          text: note,
+        });
+      }
+      floatEl.remove();
+      sel.removeAllRanges();
+    });
+  });
+
   // ── Submit ───────────────────────────────────────────────────────────
   document.getElementById("submit-btn").addEventListener("click", async function () {
     var globalResponse = document.getElementById("global-response").value;
 
     var fileResponses = [];
     document.querySelectorAll(".file-response").forEach(function (ta) {
+      var file = ta.dataset.file;
       fileResponses.push({
-        file: ta.dataset.file,
+        file: file,
         response: ta.value,
+        annotations: selectionAnnotations[file] || [],
       });
     });
 
-    var payload = {
-      global: globalResponse,
-      files: fileResponses,
-    };
-
-    // Fire-and-forget: the server will receive the data.
-    // We don't wait for the response since the server may shut down
-    // immediately after processing.
     fetch("/submit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    }).catch(function () { /* ignore — server may shut down */ });
+      body: JSON.stringify({ global: globalResponse, files: fileResponses }),
+    }).catch(function () {});
 
-    // Show thank-you immediately on the client side
     document.body.innerHTML =
       '<div class="thank-you"><div class="check">&#10003;</div><h1>Response submitted</h1><p>You may close this tab.</p></div>';
   });
@@ -381,6 +461,14 @@ export function createServer(
               ? body.files.map((f: unknown) => ({
                   file: String((f as { file?: string }).file ?? ""),
                   response: String((f as { response?: string }).response ?? ""),
+                  annotations: Array.isArray((f as { annotations?: unknown }).annotations)
+                    ? (f as { annotations: unknown[] }).annotations.map((a: unknown) => ({
+                        exact: String((a as { exact?: string }).exact ?? ""),
+                        prefix: String((a as { prefix?: string }).prefix ?? ""),
+                        suffix: String((a as { suffix?: string }).suffix ?? ""),
+                        text: String((a as { text?: string }).text ?? ""),
+                      }))
+                    : [],
                 }))
               : [],
           };

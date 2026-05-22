@@ -1,5 +1,3 @@
-import { readFileSync } from "fs";
-
 // ─── W3C Annotation types (subset) ──────────────────────────────────────────
 
 export interface AnnotationBody {
@@ -46,9 +44,20 @@ export interface W3COutput {
 
 // ─── Internal data from server ──────────────────────────────────────────────
 
+export interface FileAnnotation {
+  exact: string;
+  prefix: string;
+  suffix: string;
+  text: string;
+}
+
 export interface SubmissionData {
   global?: string;
-  files: Array<{ file: string; response: string }>;
+  files: Array<{
+    file: string;
+    response: string;
+    annotations?: FileAnnotation[];
+  }>;
 }
 
 // ─── Output formatting ──────────────────────────────────────────────────────
@@ -73,21 +82,42 @@ export function formatOutput(
 ): W3COutput {
   annotationCounter = 0;
 
-  const annotations: Annotation[] = data.files
-    .filter((f) => f.response.trim().length > 0)
-    .map((f) => ({
-      id: nextId(),
-      type: "Annotation",
-      motivation: "commenting",
-      body: {
-        type: "TextualBody",
-        value: f.response,
-        purpose: "commenting",
-      },
-      target: {
-        source: f.file,
-      },
-    }));
+  const annotations: Annotation[] = [];
+
+  for (const f of data.files) {
+    // File-level response
+    if (f.response.trim().length > 0) {
+      annotations.push({
+        id: nextId(),
+        type: "Annotation",
+        motivation: "commenting",
+        body: { type: "TextualBody", value: f.response, purpose: "commenting" },
+        target: { source: f.file },
+      });
+    }
+
+    // Per-selection annotations
+    if (f.annotations) {
+      for (const a of f.annotations) {
+        if (a.text.trim().length === 0) continue;
+        annotations.push({
+          id: nextId(),
+          type: "Annotation",
+          motivation: "commenting",
+          body: { type: "TextualBody", value: a.text, purpose: "commenting" },
+          target: {
+            source: f.file,
+            selector: {
+              type: "TextQuoteSelector",
+              prefix: a.prefix,
+              exact: a.exact,
+              suffix: a.suffix,
+            },
+          },
+        });
+      }
+    }
+  }
 
   return {
     "@context": "https://www.w3.org/ns/anno.jsonld",

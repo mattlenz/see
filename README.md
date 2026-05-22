@@ -24,17 +24,18 @@ see proposal.md screenshot.png --title "Review" --prompt "Thoughts?" > output.js
 
 ## Input
 
-Markdown (`.md`, `.txt`) — rendered with syntax highlighting + box selection.
+Markdown (`.md`, `.txt`) — rendered via `marked`, with box selection for annotations.
 Code files (`.ts`, `.py`, etc.) — displayed as preformatted text.
-Images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) — displayed with click/region annotation support.
+Images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) — displayed as-is (annotation coming).
 
 ## Interaction
 
 - **Click** a paragraph, heading, or list item to toggle selection
+- **Click** anywhere outside content to clear all selections
 - **Drag** a box across content to multi-select (like macOS desktop icon select)
-- Live preview highlights elements as you drag over them
+- Live preview (light blue) as you drag; confirmed selections (darker blue)
 - **Global response** textarea in the fixed bottom bar
-- **Cancel** button to abort (exit code 3)
+- **Submit** button + **Cancel** button (exit code 3)
 - Tab auto-closes after submit or cancel
 
 ## Output
@@ -71,9 +72,9 @@ W3C AnnotationCollection JSON:
         "source": "screenshot.png",
         "selector": {
           "type": "TextQuoteSelector",
-          "prefix": "selected text before...",
-          "exact": "selected text",
-          "suffix": "...selected text after"
+          "prefix": "before the selected text ",
+          "exact": "selected text content",
+          "suffix": " after the selected text"
         }
       }
     }
@@ -105,6 +106,6 @@ W3C AnnotationCollection JSON:
 
 ```bash
 bun run src/index.ts file.md
-bun test           # 40+ tests
+bun test           # 40 tests
 bun run compile    # → single binary
 ```

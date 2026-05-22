@@ -367,8 +367,6 @@ function renderUI(
   var selectionAnnotations = {};
   var dragState = null;
   var selBox = null;
-  var clickTimer = 0;
-  var clickCount = 0;
 
   function getContentContext(e) {
     var contentEl = e.target.closest(".file-content");
@@ -384,13 +382,7 @@ function renderUI(
 
   document.addEventListener("mousedown", function (e) {
     var ctx = getContentContext(e);
-    if (!ctx) {
-      clickCount = 0;
-      return;
-    }
-    var now = Date.now();
-    if (now - clickTimer < 500) { clickCount++; } else { clickCount = 1; }
-    clickTimer = now;
+    if (!ctx) return;
     dragState = { startX: e.clientX, startY: e.clientY, ctx: ctx };
     selBox = document.createElement("div");
     selBox.className = "sel-box";
@@ -440,40 +432,17 @@ function renderUI(
       var el = document.elementFromPoint(rect.left, rect.top);
       if (!el) return;
 
-      var target = null;
-
-      if (clickCount >= 2) {
-        // Double-click → select all blocks in section
-        target = ctx.fileSection;
-        clickCount = 0;
-      } else {
-        // Single click → select block under cursor
-        target = el.closest(SELECTABLES);
-      }
-
+      var target = el.closest(SELECTABLES);
       if (!target || !ctx.contentEl.contains(target)) return;
 
       if (target.classList.contains("ann-saved")) {
         target.classList.remove("ann-saved");
-        clickCount = 0;
       } else {
         clearHighlights(ctx.fileSection);
-        if (clickCount >= 2) {
-          var allBlocks = ctx.contentEl.querySelectorAll(SELECTABLES);
-          var blockArr = [];
-          for (var b = 0; b < allBlocks.length; b++) {
-            allBlocks[b].classList.add("ann-saved");
-            blockArr.push(allBlocks[b]);
-          }
-          var exact = (ctx.contentEl.textContent || "").trim().slice(0, 300);
-          var ctx2 = getTextContext(ctx.contentEl, exact);
-          addAnnotation(ctx.file, blockArr, exact, ctx2.prefix, ctx2.suffix);
-        } else {
-          target.classList.add("ann-saved");
-          var exact = (target.textContent || "").trim().slice(0, 300);
-          var ctx2 = getTextContext(ctx.contentEl, exact);
-          addAnnotation(ctx.file, [target], exact, ctx2.prefix, ctx2.suffix);
-        }
+        target.classList.add("ann-saved");
+        var exact = (target.textContent || "").trim().slice(0, 300);
+        var ctx2 = getTextContext(ctx.contentEl, exact);
+        addAnnotation(ctx.file, [target], exact, ctx2.prefix, ctx2.suffix);
       }
       return;
     }

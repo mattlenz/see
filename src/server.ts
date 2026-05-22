@@ -497,11 +497,6 @@ function renderUI(
       card.className = "ann-card";
       card.style.top = top + "px";
 
-      var quoteEl = document.createElement("div");
-      quoteEl.className = "ann-card-text";
-      quoteEl.textContent = '"' + exact.slice(0, 60) + (exact.length > 60 ? "…" : "") + '"';
-      card.appendChild(quoteEl);
-
       var input = document.createElement("input");
       input.type = "text";
       input.placeholder = "Add note…";

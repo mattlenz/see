@@ -2,6 +2,8 @@ import { existsSync } from "fs";
 import { basename } from "path";
 import { setupTempDir } from "./temp";
 import { createServer } from "./server";
+import { formatOutput } from "./format";
+import type { SubmissionData } from "./format";
 
 interface CliOptions {
   files: string[];
@@ -148,21 +150,15 @@ const cancellation = new Promise<never>((_, reject) => {
   });
 });
 
-let result: { global?: string; files: Array<{ file: string; response: string }> };
+let result: SubmissionData;
 try {
   result = await Promise.race([server.response, cancellation]);
 } catch {
   server.stop();
-  const output = {
-    title: opts.title,
-    prompt: opts.prompt,
-    global: "",
-    files: opts.files.map((f) => ({ file: basename(f), response: "" })),
-    meta: {
-      duration_ms: Date.now() - startTime,
-      exit: "cancelled",
-    },
-  };
+  const output = formatOutput(
+    { global: "", files: opts.files.map((f) => ({ file: basename(f), response: "" })) },
+    { title: opts.title, prompt: opts.prompt, duration_ms: Date.now() - startTime, exit: "cancelled" },
+  );
   console.log(JSON.stringify(output, null, 2));
   process.exit(3);
 }
@@ -171,16 +167,10 @@ try {
 await Bun.sleep(500);
 server.stop();
 
-const output = {
-  title: opts.title,
-  prompt: opts.prompt,
-  global: result.global || "",
-  files: result.files || opts.files.map((f) => ({ file: basename(f), response: "" })),
-  meta: {
-    duration_ms: Date.now() - startTime,
-    exit: "submitted" as const,
-  },
-};
+const output = formatOutput(
+  result,
+  { title: opts.title, prompt: opts.prompt, duration_ms: Date.now() - startTime, exit: "submitted" },
+);
 
 const json = JSON.stringify(output, null, 2);
 

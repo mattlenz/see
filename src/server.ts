@@ -1,12 +1,10 @@
 import { join, extname } from "path";
 import type { TempEntry } from "./temp";
+import type { SubmissionData } from "./format";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export interface ResponseData {
-  global?: string;
-  files: Array<{ file: string; response: string }>;
-}
+export type { SubmissionData };
 
 interface ServerOptions {
   title: string;
@@ -16,7 +14,7 @@ interface ServerOptions {
 
 interface ServerHandle {
   port: number;
-  response: Promise<ResponseData>;
+  response: Promise<SubmissionData>;
   stop: () => void;
 }
 
@@ -335,8 +333,8 @@ export function createServer(
   entries: TempEntry[],
   options: ServerOptions,
 ): ServerHandle {
-  let resolveResponse: (data: ResponseData) => void;
-  const response = new Promise<ResponseData>((resolve) => {
+  let resolveResponse: (data: SubmissionData) => void;
+  const response = new Promise<SubmissionData>((resolve) => {
     resolveResponse = resolve;
   });
 
@@ -377,7 +375,7 @@ export function createServer(
       if (url.pathname === "/submit" && method === "POST") {
         try {
           const body = await req.json();
-          const data: ResponseData = {
+          const data: SubmissionData = {
             global: typeof body.global === "string" ? body.global : "",
             files: Array.isArray(body.files)
               ? body.files.map((f: unknown) => ({

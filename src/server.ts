@@ -157,6 +157,10 @@ function renderUI(
     background: #ddf4ff;
     border-radius: 4px;
   }
+  .file-content .ann-active {
+    background: #b6e3ff;
+    border-radius: 4px;
+  }
   .file-content .ann-saved {
     background: #b6e3ff;
     border-radius: 4px;
@@ -425,13 +429,15 @@ function renderUI(
   // ── Helpers for annotation UI ──────────────────────────────────────
 
   function clearHighlights(fileSection) {
-    var els = fileSection.querySelectorAll(".ann-hover, .ann-saved");
+    // Remove active (unsaved) selections only
+    var els = fileSection.querySelectorAll(".ann-hover, .ann-active");
     for (var i = 0; i < els.length; i++) {
-      els[i].classList.remove("ann-hover", "ann-saved");
+      els[i].classList.remove("ann-hover", "ann-active");
     }
-    // Remove markers and cards
-    var markers = fileSection.querySelectorAll(".ann-marker");
+    // Remove unsaved markers (⊕), leave saved ones (✓)
+    var markers = fileSection.querySelectorAll(".ann-marker:not(.saved)");
     for (var i = 0; i < markers.length; i++) markers[i].remove();
+    // Remove open cards
     var cards = fileSection.querySelectorAll(".ann-card");
     for (var i = 0; i < cards.length; i++) cards[i].remove();
   }
@@ -525,15 +531,20 @@ function renderUI(
           selectionAnnotations[file][idx].text = note;
           marker.textContent = "\u2713";
           marker.classList.add("saved");
+          // Change highlighted elements from active to saved
+          var active = fileSection.querySelectorAll(".ann-active");
+          for (var i = 0; i < active.length; i++) {
+            active[i].classList.remove("ann-active");
+            active[i].classList.add("ann-saved");
+          }
         }
         card.remove();
       }
 
       function cancelAnnotation() {
-        // Clear selection and marker. Data stays with empty text (filtered on output).
         marker.remove();
-        var saved = fileSection.querySelectorAll(".ann-saved");
-        for (var i = 0; i < saved.length; i++) saved[i].classList.remove("ann-saved");
+        var active = fileSection.querySelectorAll(".ann-active");
+        for (var i = 0; i < active.length; i++) active[i].classList.remove("ann-active");
         card.remove();
       }
 
@@ -631,11 +642,14 @@ function renderUI(
         return;
       }
 
-      if (target.classList.contains("ann-saved")) {
-        target.classList.remove("ann-saved");
+      if (target.classList.contains("ann-active") || target.classList.contains("ann-saved")) {
+        target.classList.remove("ann-active", "ann-saved");
+        // Remove most recently added marker for this file (simple heuristic)
+        var markers = fileSection.querySelectorAll('.ann-marker[data-file="' + ctx.file + '"]');
+        if (markers.length > 0) markers[markers.length - 1].remove();
       } else {
         clearHighlights(ctx.fileSection);
-        target.classList.add("ann-saved");
+        target.classList.add("ann-active");
         var exact = (target.textContent || "").trim().slice(0, 300);
         var ctx2 = getTextContext(ctx.contentEl, exact);
         addMarker(ctx.fileSection, target, ctx.file, exact, ctx2.prefix, ctx2.suffix);
@@ -666,7 +680,7 @@ function renderUI(
     if (exact.length === 0) return;
 
     clearHighlights(ctx.fileSection);
-    for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.add("ann-saved");
+    for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.add("ann-active");
     var ctx2 = getTextContext(ctx.contentEl, exact);
     addMarker(ctx.fileSection, hitEls[0], ctx.file, exact, ctx2.prefix, ctx2.suffix);
   });

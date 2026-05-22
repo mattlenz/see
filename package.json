@@ -1,0 +1,23 @@
+{
+  "name": "see",
+  "version": "0.1.0",
+  "description": "Let a human see your files — blocking CLI with a focused web surface for human response",
+  "type": "module",
+  "bin": {
+    "see": "src/index.ts"
+  },
+  "scripts": {
+    "dev": "bun run src/index.ts",
+    "start": "bun run src/index.ts",
+    "test": "bun test",
+    "compile": "bun build --compile ./src/index.ts --outfile ./bin/see"
+  },
+  "files": [
+    "src"
+  ],
+  "keywords": ["cli", "feedback", "agent", "human-in-the-loop"],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/bun": "^1.3.14"
+  }
+}

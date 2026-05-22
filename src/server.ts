@@ -390,7 +390,17 @@ function renderUI(
         if (!res.ok) throw new Error("HTTP " + res.status);
         const text = await res.text();
         if (typeof marked !== "undefined" && marked.parse) {
-          el.innerHTML = marked.parse(text);
+          // Custom renderer to prefix image src with /files/
+          var renderer = new marked.Renderer();
+          renderer.image = function (img) {
+            var src = img.href || img.src || "";
+            if (src && !src.startsWith("/") && !src.startsWith("http")) {
+              src = "/files/" + src;
+            }
+            return '<img src="' + escapeHtml(src) + '" alt="' + escapeHtml(img.text || "") + '"' +
+              (img.title ? ' title="' + escapeHtml(img.title) + '"' : "") + " />";
+          };
+          el.innerHTML = marked.parse(text, { renderer: renderer });
         } else {
           el.textContent = text;
         }
@@ -569,7 +579,7 @@ function renderUI(
     return { contentEl: contentEl, fileSection: fileSection, file: fileName.textContent.trim() };
   }
 
-  var SELECTABLES = "p, h1, h2, h3, h4, h5, h6, li, pre, blockquote, td, th";
+  var SELECTABLES = "p, h1, h2, h3, h4, h5, h6, li, pre, blockquote, td, th, img";
 
   document.addEventListener("mousedown", function (e) {
     var ctx = getContentContext(e);
@@ -678,6 +688,11 @@ function renderUI(
     for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.add("ann-active");
     var ctx2 = getTextContext(ctx.contentEl, exact);
     addMarker(ctx.fileSection, hitEls[0], ctx.file, exact, ctx2.prefix, ctx2.suffix);
+  });
+
+  // ── Browser close → cancel ─────────────────────────────────────────
+  window.addEventListener("beforeunload", function () {
+    navigator.sendBeacon("/cancel", "");
   });
 
   // ── Submit ───────────────────────────────────────────────────────────

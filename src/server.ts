@@ -147,8 +147,13 @@ function renderUI(
     max-width: 100%;
     height: auto;
   }
-  .file-content .ann-hit {
+  .file-content .ann-hover {
     background: #ddf4ff;
+    border-radius: 4px;
+    outline: 1px solid #54aeff;
+  }
+  .file-content .ann-hit {
+    background: #b6e3ff;
     border-radius: 4px;
   }
   .file-content .ann-saved::after {
@@ -396,10 +401,22 @@ function renderUI(
     if (!dragState || !selBox) return;
     var x1 = dragState.startX, y1 = dragState.startY;
     var x2 = e.clientX, y2 = e.clientY;
-    selBox.style.left = Math.min(x1, x2) + "px";
-    selBox.style.top = Math.min(y1, y2) + "px";
-    selBox.style.width = Math.abs(x2 - x1) + "px";
-    selBox.style.height = Math.abs(y2 - y1) + "px";
+    var left = Math.min(x1, x2), top = Math.min(y1, y2);
+    var width = Math.abs(x2 - x1), height = Math.abs(y2 - y1);
+    selBox.style.left = left + "px";
+    selBox.style.top = top + "px";
+    selBox.style.width = width + "px";
+    selBox.style.height = height + "px";
+
+    // Live hit-test: highlight elements intersecting the current rect
+    var contentEl = dragState.contentEl;
+    var targets = contentEl.querySelectorAll("p, h1, h2, h3, h4, h5, h6, li, pre, blockquote, td, th");
+    var selRect = { left: left, top: top, right: left + width, bottom: top + height };
+    for (var i = 0; i < targets.length; i++) {
+      var r = targets[i].getBoundingClientRect();
+      var hit = r.right > selRect.left && r.left < selRect.right && r.bottom > selRect.top && r.top < selRect.bottom;
+      targets[i].classList.toggle("ann-hover", hit);
+    }
   });
 
   document.addEventListener("mouseup", function (e) {
@@ -444,7 +461,9 @@ function renderUI(
       suffix = fullText.slice(startOffset + exact.length, startOffset + exact.length + 40);
     }
 
-    // Remove existing input and highlights in this section
+    // Remove live hover highlights, remove existing input, highlight final set
+    var allTargets = contentEl.querySelectorAll(".ann-hover");
+    for (var k = 0; k < allTargets.length; k++) allTargets[k].classList.remove("ann-hover");
     var existing = fileSection.querySelector(".ann-inline");
     if (existing) existing.remove();
     var prev = fileSection.querySelectorAll(".ann-hit");

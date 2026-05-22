@@ -473,12 +473,14 @@ function renderUI(
     var existing = fileSection.querySelectorAll(".ann-card");
     for (var i = 0; i < existing.length; i++) existing[i].remove();
 
-    // Position card at the element's current viewport position
+    // Position card relative to fileSection
+    var secRect = fileSection.getBoundingClientRect();
     var elRect = firstEl.getBoundingClientRect();
+    var cardTop = elRect.top - secRect.top + fileSection.scrollTop;
 
     var card = document.createElement("div");
     card.className = "ann-card";
-    card.style.top = elRect.top + "px";
+    card.style.top = cardTop + "px";
 
     var input = document.createElement("input");
     input.type = "text";
@@ -508,9 +510,9 @@ function renderUI(
       if (note.length > 0) {
         selectionAnnotations[file][idx].text = note;
         // Create a saved marker (✓) at the element's position
-        var sRect = fileSection.getBoundingClientRect();
-        var eRect = firstEl.getBoundingClientRect();
-        var mTop = eRect.top - sRect.top + fileSection.scrollTop;
+        var sR = fileSection.getBoundingClientRect();
+        var eR = firstEl.getBoundingClientRect();
+        var mTop = eR.top - sR.top + fileSection.scrollTop;
         var marker = document.createElement("button");
         marker.className = "ann-marker saved";
         marker.textContent = "\u2713";

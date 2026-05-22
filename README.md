@@ -1,14 +1,15 @@
 # see
 
 A blocking CLI that opens files in a web surface, collects human
-response, and writes JSON to stdout for agent consumption.
+response, and writes W3C AnnotationCollection JSON to stdout
+for agent consumption.
 
 ## Usage
 
 ```
 see <file> [...files] [options]
 
-see proposal.md screenshot.png --title "Review" --prompt "Thoughts?" > feedback.json
+see proposal.md screenshot.png --title "Review" --prompt "Thoughts?" > output.json
 ```
 
 ## Options
@@ -23,20 +24,64 @@ see proposal.md screenshot.png --title "Review" --prompt "Thoughts?" > feedback.
 
 ## Input
 
-Markdown (`.md`, `.txt`) and images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`).
+Markdown (`.md`, `.txt`) — rendered with syntax highlighting + box selection.
+Code files (`.ts`, `.py`, etc.) — displayed as preformatted text.
+Images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) — displayed with click/region annotation support.
 
-## Output (v0)
+## Interaction
+
+- **Click** a paragraph, heading, or list item to toggle selection
+- **Drag** a box across content to multi-select (like macOS desktop icon select)
+- Live preview highlights elements as you drag over them
+- **Global response** textarea in the fixed bottom bar
+- **Cancel** button to abort (exit code 3)
+- Tab auto-closes after submit or cancel
+
+## Output
+
+W3C AnnotationCollection JSON:
 
 ```json
 {
-  "title": "Review",
-  "prompt": "Thoughts?",
-  "global": "Overall it looks good.",
-  "files": [
-    { "file": "proposal.md", "response": "Section 3 needs more detail." },
-    { "file": "screenshot.png", "response": "Font too small." }
+  "@context": "https://www.w3.org/ns/anno.jsonld",
+  "type": "AnnotationCollection",
+  "total": 2,
+  "first": [
+    {
+      "id": "ann-1",
+      "type": "Annotation",
+      "motivation": "commenting",
+      "body": {
+        "type": "TextualBody",
+        "value": "Section 3 needs more detail.",
+        "purpose": "commenting"
+      },
+      "target": { "source": "proposal.md" }
+    },
+    {
+      "id": "ann-2",
+      "type": "Annotation",
+      "motivation": "commenting",
+      "body": {
+        "type": "TextualBody",
+        "value": "Font too small.",
+        "purpose": "commenting"
+      },
+      "target": {
+        "source": "screenshot.png",
+        "selector": {
+          "type": "TextQuoteSelector",
+          "prefix": "selected text before...",
+          "exact": "selected text",
+          "suffix": "...selected text after"
+        }
+      }
+    }
   ],
+  "global": "Overall it looks good.",
   "meta": {
+    "title": "Review",
+    "prompt": "Thoughts?",
     "duration_ms": 125432,
     "exit": "submitted"
   }
@@ -52,13 +97,6 @@ Markdown (`.md`, `.txt`) and images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`).
 | 2 | Server failed |
 | 3 | Cancelled |
 
-## Direction
-
-`see` is evolving toward the **W3C Web Annotation Data Model**
-as its output schema — the current per-file `response` strings will
-become structured `Annotation` objects with `TextQuoteSelector`
-and `FragmentSelector` targets.
-
 ## Requires
 
 [Bun](https://bun.sh) v1.1+
@@ -67,6 +105,6 @@ and `FragmentSelector` targets.
 
 ```bash
 bun run src/index.ts file.md
-bun test
-bun run compile  # → single binary
+bun test           # 40+ tests
+bun run compile    # → single binary
 ```

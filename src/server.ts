@@ -156,6 +156,10 @@ function renderUI(
     background: #b6e3ff;
     border-radius: 4px;
   }
+  .file-content .ann-saved {
+    background: #b6e3ff;
+    border-radius: 4px;
+  }
   .file-content .ann-saved::after {
     content: "●";
     font-size: 0.6rem;

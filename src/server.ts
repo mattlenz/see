@@ -162,7 +162,7 @@ function renderUI(
     border-radius: 4px;
   }
   .file-content .ann-saved {
-    background: #b6e3ff;
+    background: #ddf4ff;
     border-radius: 4px;
   }
   .sel-box {
@@ -464,10 +464,12 @@ function renderUI(
     return { prefix: "", suffix: "" };
   }
 
-  function openCard(fileSection, firstEl, hitEls, file, exact, prefix, suffix) {
+  function openCard(fileSection, firstEl, hitEls, file, exact, prefix, suffix, existingIdx, existingText) {
     if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
-    var idx = selectionAnnotations[file].length;
-    selectionAnnotations[file].push({ exact: exact, prefix: prefix, suffix: suffix, text: "" });
+    var idx = existingIdx !== undefined ? existingIdx : selectionAnnotations[file].length;
+    if (existingIdx === undefined) {
+      selectionAnnotations[file].push({ exact: exact, prefix: prefix, suffix: suffix, text: "" });
+    }
 
     // Close any existing card in this section
     var existing = fileSection.querySelectorAll(".ann-card");
@@ -485,6 +487,7 @@ function renderUI(
     var input = document.createElement("input");
     input.type = "text";
     input.placeholder = "Add note…";
+    if (existingText) input.value = existingText;
     card.appendChild(input);
 
     var actions = document.createElement("div");
@@ -509,36 +512,40 @@ function renderUI(
       var note = input.value.trim();
       if (note.length > 0) {
         selectionAnnotations[file][idx].text = note;
-        // Create a saved marker (✓) at the element's position
-        var sR = fileSection.getBoundingClientRect();
-        var eR = firstEl.getBoundingClientRect();
-        var mTop = eR.top - sR.top + fileSection.scrollTop;
-        var marker = document.createElement("button");
-        marker.className = "ann-marker saved";
-        marker.textContent = "\u2713";
-        marker.style.top = mTop + "px";
-        marker.dataset.file = file;
-        marker.dataset.idx = idx;
-        marker.addEventListener("click", function (ev) {
-          ev.stopPropagation();
-          var data = selectionAnnotations[file][idx];
-          if (data && data.text) {
-            var c = document.createElement("div");
-            c.className = "ann-card";
-            c.style.top = firstEl.getBoundingClientRect().top + "px";
-            c.textContent = data.text;
-            c.style.padding = "0.75rem";
-            c.style.fontSize = "0.85rem";
-            fileSection.appendChild(c);
-            setTimeout(function () { c.remove(); }, 3000);
-          }
-        });
-        fileSection.appendChild(marker);
 
-        // Change highlights
+        // Only create a marker for new annotations (not edits)
+        if (existingIdx === undefined) {
+          var sR = fileSection.getBoundingClientRect();
+          var eR = firstEl.getBoundingClientRect();
+          var mTop = eR.top - sR.top + fileSection.scrollTop;
+          var marker = document.createElement("button");
+          marker.className = "ann-marker saved";
+          marker.textContent = "\u2713";
+          marker.style.top = mTop + "px";
+          marker.dataset.file = file;
+          marker.dataset.idx = idx;
+          marker.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            var data = selectionAnnotations[file][idx];
+            if (data && data.text) {
+              var c = document.createElement("div");
+              c.className = "ann-card";
+              c.style.top = firstEl.getBoundingClientRect().top + "px";
+              c.textContent = data.text;
+              c.style.padding = "0.75rem";
+              c.style.fontSize = "0.85rem";
+              fileSection.appendChild(c);
+              setTimeout(function () { c.remove(); }, 3000);
+            }
+          });
+          fileSection.appendChild(marker);
+        }
+
+        // Change highlights and link elements to annotation
         for (var i = 0; i < hitEls.length; i++) {
           hitEls[i].classList.remove("ann-active");
           hitEls[i].classList.add("ann-saved");
+          hitEls[i].dataset.annIdx = idx;
         }
       } else {
         for (var i = 0; i < hitEls.length; i++) hitEls[i].classList.remove("ann-active");
@@ -642,11 +649,20 @@ function renderUI(
         return;
       }
 
-      if (target.classList.contains("ann-active") || target.classList.contains("ann-saved")) {
-        target.classList.remove("ann-active", "ann-saved");
-        // Remove most recently added marker for this file (simple heuristic)
-        var markers = fileSection.querySelectorAll('.ann-marker[data-file="' + ctx.file + '"]');
-        if (markers.length > 0) markers[markers.length - 1].remove();
+      if (target.classList.contains("ann-saved")) {
+        // Open existing annotation for editing
+        var existingIdx = target.dataset.annIdx;
+        if (existingIdx !== undefined && selectionAnnotations[ctx.file] && selectionAnnotations[ctx.file][existingIdx]) {
+          var existing = selectionAnnotations[ctx.file][existingIdx];
+          clearHighlights(ctx.fileSection);
+          target.classList.add("ann-active");
+          openCard(ctx.fileSection, target, [target], ctx.file, existing.exact, existing.prefix, existing.suffix, parseInt(existingIdx), existing.text);
+        } else {
+          // No linked annotation — treat as new selection
+          target.classList.remove("ann-saved");
+        }
+      } else if (target.classList.contains("ann-active")) {
+        target.classList.remove("ann-active");
       } else {
         clearHighlights(ctx.fileSection);
         target.classList.add("ann-active");

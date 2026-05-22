@@ -16,6 +16,8 @@ interface ServerHandle {
   port: number;
   response: Promise<SubmissionData>;
   stop: () => void;
+  /** Register a callback invoked when the user hits the Cancel button */
+  onCancel: (cb: () => void) => void;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -135,11 +137,64 @@ function renderUI(
     border-bottom: 1px solid #e1e4e8;
     font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   }
-  .file-content { margin-bottom: 0.75rem; }
+  .file-content {
+    margin-bottom: 0.75rem;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: crosshair;
+  }
   .file-content img {
     max-width: 100%;
     height: auto;
   }
+  .file-content .sel-highlight {
+    background: #ddf4ff;
+    outline: 2px solid #54aeff;
+    border-radius: 4px;
+    cursor: crosshair;
+  }
+  .file-content .sel-highlight.has-ann {
+    background: #ddf4ff;
+    outline: 2px solid #54aeff;
+    border-radius: 4px;
+  }
+  .file-content .sel-highlight.has-ann::after {
+    content: "●";
+    font-size: 0.6rem;
+    color: #0969da;
+    vertical-align: super;
+    margin-left: 2px;
+  }
+  .ann-inline {
+    margin: 0.25rem 0 0.5rem 1.5rem;
+    display: flex;
+    gap: 0.35rem;
+    align-items: flex-start;
+  }
+  .ann-inline input {
+    flex: 1;
+    border: none;
+    border-bottom: 1px solid #d0d7de;
+    padding: 0.25rem 0.35rem;
+    font-family: inherit;
+    font-size: 0.85rem;
+    outline: none;
+    min-width: 100px;
+  }
+  .ann-inline input:focus {
+    border-bottom-color: #0969da;
+  }
+  .ann-inline .ann-save {
+    background: #0969da;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ann-inline .ann-save:hover { background: #0860ca; }
   .loading { color: #656d76; font-style: italic; }
   .code-body pre {
     background: #f6f8fa;
@@ -197,6 +252,20 @@ function renderUI(
     border-bottom: 1px solid #d0d7de;
     font-size: 0.9rem;
   }
+  .bottom-bar .cancel-btn {
+    flex-shrink: 0;
+    background: transparent;
+    color: #656d76;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    padding: 0.5rem 1rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s;
+    white-space: nowrap;
+  }
+  .bottom-bar .cancel-btn:hover { background: #f6f8fa; }
   .bottom-bar button {
     flex-shrink: 0;
     background: #0969da;
@@ -237,6 +306,7 @@ function renderUI(
 
   <div class="bottom-bar">
     <textarea id="global-response" placeholder="Global response…" rows="1"></textarea>
+    <button id="cancel-btn" class="cancel-btn">Cancel</button>
     <button id="submit-btn">Submit</button>
   </div>
 
@@ -290,12 +360,15 @@ function renderUI(
   renderMarkdown();
   renderCode();
 
-  // ── Text selection → annotation ─────────────────────────────────────
+  // ── Text selection → annotation (inline) ────────────────────────────
   var selectionAnnotations = {};
+  var currentSel = null; // { file, exact, prefix, suffix, range }
 
   document.addEventListener("mouseup", function (e) {
+    // Only handle selections inside file-content
     var contentEl = e.target.closest(".file-content");
     if (!contentEl) return;
+    if (e.target.closest(".ann-inline")) return;
 
     var fileSection = e.target.closest(".file-section");
     if (!fileSection) return;
@@ -304,12 +377,18 @@ function renderUI(
     var file = fileName.textContent.trim();
 
     var sel = window.getSelection();
-    if (!sel || sel.isCollapsed || sel.toString().trim().length === 0) return;
+    if (!sel || sel.isCollapsed || sel.toString().trim().length === 0) {
+      return;
+    }
 
     var exact = sel.toString().trim();
     if (exact.length > 500) exact = exact.slice(0, 500);
 
-    // Get context (prefix/suffix) from the content element's text
+    // Remove existing annotation input in this section
+    var existing = fileSection.querySelector(".ann-inline");
+    if (existing) existing.remove();
+
+    // Get context from the content element's text
     var range = sel.getRangeAt(0);
     var fullText = contentEl.textContent || "";
     var startOffset = fullText.indexOf(exact);
@@ -319,61 +398,75 @@ function renderUI(
       suffix = fullText.slice(startOffset + exact.length, startOffset + exact.length + 40);
     }
 
-    // Remove existing floating input
-    var existing = document.querySelector(".float-annotation");
-    if (existing) existing.remove();
+    // Highlight the selected range
+    var span = document.createElement("span");
+    span.className = "sel-highlight";
+    try {
+      range.surroundContents(span);
+    } catch (e) {
+      // If surroundContents fails (non-text node), wrap manually
+      var wrapper = document.createElement("span");
+      wrapper.className = "sel-highlight";
+      range.extractContents();
+      wrapper.appendChild(range.extractContents());
+      range.insertNode(wrapper);
+    }
 
-    // Floating input near the selection
-    var rect = range.getBoundingClientRect();
-    var floatEl = document.createElement("div");
-    floatEl.className = "float-annotation";
-    floatEl.style.cssText =
-      "position:fixed;z-index:100;background:#fff;border:1px solid #d0d7de;" +
-      "border-radius:6px;padding:0.5rem;box-shadow:0 4px 12px rgba(0,0,0,0.1);" +
-      "width:320px;left:" + Math.min(rect.left, window.innerWidth - 340) + "px;" +
-      "top:" + (rect.bottom + 8) + "px;";
+    currentSel = { file: file, exact: exact, prefix: prefix, suffix: suffix, range: range };
 
-    // Show selected text
-    var highlight = document.createElement("div");
-    highlight.style.cssText =
-      "background:#ddf4ff;padding:0.25rem 0.5rem;border-radius:4px;" +
-      "font-size:0.8rem;margin-bottom:0.5rem;overflow:hidden;text-overflow:ellipsis;" +
-      "white-space:nowrap;max-width:100%;";
-    highlight.textContent = '"' + exact.slice(0, 80) + (exact.length > 80 ? "…" : "") + '"';
-    floatEl.appendChild(highlight);
+    // Create inline input below the selection
+    var inlineDiv = document.createElement("div");
+    inlineDiv.className = "ann-inline";
 
-    var textarea = document.createElement("textarea");
-    textarea.rows = 2;
-    textarea.placeholder = "Add annotation…";
-    textarea.style.cssText =
-      "width:100%;border:none;outline:none;font-family:inherit;font-size:0.85rem;" +
-      "resize:none;min-height:2em;";
-    floatEl.appendChild(textarea);
+    var input = document.createElement("input");
+    input.type = "text";
+    input.placeholder = "Annotation on " + exact.slice(0, 40) + (exact.length > 40 ? "…" : "") + "…";
+    inlineDiv.appendChild(input);
 
-    var doneBtn = document.createElement("button");
-    doneBtn.textContent = "Done";
-    doneBtn.style.cssText =
-      "margin-top:0.35rem;background:#0969da;color:#fff;border:none;" +
-      "border-radius:4px;padding:0.25rem 0.75rem;font-size:0.8rem;cursor:pointer;" +
-      "display:block;margin-left:auto;";
-    floatEl.appendChild(doneBtn);
+    var saveBtn = document.createElement("button");
+    saveBtn.className = "ann-save";
+    saveBtn.textContent = "Save";
+    inlineDiv.appendChild(saveBtn);
 
-    document.body.appendChild(floatEl);
-    textarea.focus();
+    // Insert after the highlighted span
+    if (span.parentNode) {
+      span.parentNode.insertBefore(inlineDiv, span.nextSibling);
+    }
+    input.focus();
 
-    doneBtn.addEventListener("click", function () {
-      var note = textarea.value.trim();
-      if (note.length > 0) {
-        if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
-        selectionAnnotations[file].push({
-          exact: exact,
-          prefix: prefix,
-          suffix: suffix,
+    function saveAnnotation() {
+      var note = input.value.trim();
+      if (note.length > 0 && currentSel) {
+        if (!selectionAnnotations[currentSel.file]) {
+          selectionAnnotations[currentSel.file] = [];
+        }
+        selectionAnnotations[currentSel.file].push({
+          exact: currentSel.exact,
+          prefix: currentSel.prefix,
+          suffix: currentSel.suffix,
           text: note,
         });
+        // Mark highlight as having an annotation
+        span.classList.add("has-ann");
+      } else {
+        // Remove highlight if no annotation
+        var parent = span.parentNode;
+        if (parent) {
+          while (span.firstChild) parent.insertBefore(span.firstChild, span);
+          parent.removeChild(span);
+        }
       }
-      floatEl.remove();
+      inlineDiv.remove();
+      currentSel = null;
       sel.removeAllRanges();
+    }
+
+    saveBtn.addEventListener("click", saveAnnotation);
+    input.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        saveAnnotation();
+      }
     });
   });
 
@@ -398,7 +491,16 @@ function renderUI(
     }).catch(function () {});
 
     document.body.innerHTML =
-      '<div class="thank-you"><div class="check">&#10003;</div><h1>Response submitted</h1><p>You may close this tab.</p></div>';
+      '<div class="thank-you"><div class="check">&#10003;</div><h1>Response submitted</h1><p>This tab will close shortly...</p></div>';
+    setTimeout(function () { window.close(); }, 3000);
+  });
+
+  // ── Cancel ────────────────────────────────────────────────────────────
+  document.getElementById("cancel-btn").addEventListener("click", async function () {
+    fetch("/cancel", { method: "POST" }).catch(function () {});
+    document.body.innerHTML =
+      '<div class="thank-you"><div class="check" style="color:#656d76">&#10005;</div><h1>Cancelled</h1><p>No response submitted.</p></div>';
+    setTimeout(function () { window.close(); }, 2000);
   });
 })();
 </script>
@@ -417,6 +519,8 @@ export function createServer(
   const response = new Promise<SubmissionData>((resolve) => {
     resolveResponse = resolve;
   });
+
+  let cancelHandler: () => void = () => {};
 
   const server = Bun.serve({
     port: options.port ?? 0,
@@ -482,6 +586,14 @@ export function createServer(
         }
       }
 
+      // ── Cancel ───────────────────────────────────────────────────────
+      if (url.pathname === "/cancel" && method === "POST") {
+        cancelHandler();
+        return new Response(JSON.stringify({ ok: true }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
       return new Response("Not found", { status: 404 });
     },
   });
@@ -490,5 +602,6 @@ export function createServer(
     port: server.port as number,
     response,
     stop: () => server.stop(),
+    onCancel: (cb) => { cancelHandler = cb; },
   };
 }

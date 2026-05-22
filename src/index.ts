@@ -139,7 +139,9 @@ if (!opts.noOpen) {
 const startTime = Date.now();
 
 let cancelled = false;
+let cancelReject: (err: Error) => void = () => {};
 const cancellation = new Promise<never>((_, reject) => {
+  cancelReject = reject;
   process.on("SIGINT", () => {
     cancelled = true;
     reject(new Error("cancelled"));
@@ -148,6 +150,12 @@ const cancellation = new Promise<never>((_, reject) => {
     cancelled = true;
     reject(new Error("cancelled"));
   });
+});
+
+// Cancel button in the UI triggers the same flow as SIGINT
+server.onCancel(() => {
+  cancelled = true;
+  cancelReject(new Error("cancelled"));
 });
 
 let result: SubmissionData;

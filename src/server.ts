@@ -404,8 +404,8 @@ function renderUI(
 
   document.addEventListener("mouseup", function (e) {
     if (!dragState || !selBox) return;
-    selBox.remove();
     var rect = selBox.getBoundingClientRect();
+    selBox.remove();
     selBox = null;
     var contentEl = dragState.contentEl;
     var fileSection = dragState.fileSection;

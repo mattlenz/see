@@ -191,11 +191,10 @@ function renderUI(
   }
   .ann-marker:hover { background: #0860ca; }
   .ann-marker.saved {
-    background: #b6e3ff;
-    color: #0969da;
-    font-size: 0.65rem;
-    cursor: default;
-    box-shadow: none;
+    background: #0969da;
+    color: #fff;
+    font-size: 0.7rem;
+    cursor: pointer;
   }
   .ann-card {
     position: absolute;
@@ -524,7 +523,7 @@ function renderUI(
         var note = input.value.trim();
         if (note.length > 0) {
           selectionAnnotations[file][idx].text = note;
-          marker.textContent = "●";
+          marker.textContent = "\u2713";
           marker.classList.add("saved");
         }
         card.remove();

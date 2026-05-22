@@ -136,6 +136,8 @@ function renderUI(
     padding-bottom: 0.5rem;
     border-bottom: 1px solid #e1e4e8;
     font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    user-select: none;
+    -webkit-user-select: none;
   }
   .file-content {
     margin-bottom: 0.75rem;
@@ -435,10 +437,14 @@ function renderUI(
     // ── Click (no drag) → toggle single element ──────────────────────
     if (rect.width < 5 && rect.height < 5) {
       var el = document.elementFromPoint(rect.left, rect.top);
-      if (!el) return;
+      if (!el) { clearHighlights(ctx.fileSection); return; }
 
       var target = el.closest(SELECTABLES);
-      if (!target || !ctx.contentEl.contains(target)) return;
+      if (!target || !ctx.contentEl.contains(target)) {
+        // Clicked on whitespace between elements → clear
+        clearHighlights(ctx.fileSection);
+        return;
+      }
 
       if (target.classList.contains("ann-saved")) {
         target.classList.remove("ann-saved");

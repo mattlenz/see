@@ -150,22 +150,10 @@ function renderUI(
   .file-content .ann-hover {
     background: #ddf4ff;
     border-radius: 4px;
-    outline: 1px solid #54aeff;
-  }
-  .file-content .ann-hit {
-    background: #b6e3ff;
-    border-radius: 4px;
   }
   .file-content .ann-saved {
     background: #b6e3ff;
     border-radius: 4px;
-  }
-  .file-content .ann-saved::after {
-    content: "●";
-    font-size: 0.6rem;
-    color: #0969da;
-    vertical-align: super;
-    margin-left: 2px;
   }
   .sel-box {
     position: fixed;
@@ -349,9 +337,9 @@ function renderUI(
   // ── Helpers for annotation UI ──────────────────────────────────────
 
   function clearHighlights(fileSection) {
-    var els = fileSection.querySelectorAll(".ann-hover, .ann-hit, .ann-saved");
+    var els = fileSection.querySelectorAll(".ann-hover, .ann-saved");
     for (var i = 0; i < els.length; i++) {
-      els[i].classList.remove("ann-hover", "ann-hit", "ann-saved");
+      els[i].classList.remove("ann-hover", "ann-saved");
     }
     var inp = fileSection.querySelector(".ann-inline");
     if (inp) inp.remove();
@@ -372,10 +360,6 @@ function renderUI(
   function addAnnotation(file, hitEls, exact, prefix, suffix) {
     if (!selectionAnnotations[file]) selectionAnnotations[file] = [];
     selectionAnnotations[file].push({ exact: exact, prefix: prefix, suffix: suffix, text: "" });
-    for (var i = 0; i < hitEls.length; i++) {
-      hitEls[i].classList.remove("ann-hit");
-      hitEls[i].classList.add("ann-saved");
-    }
   }
 
   // ── Box selection + click toggle ──────────────────────────────────
@@ -450,13 +434,10 @@ function renderUI(
       var block = el.closest(SELECTABLES);
       if (!block || !ctx.contentEl.contains(block)) return;
 
-      if (block.classList.contains("ann-hit") || block.classList.contains("ann-saved")) {
-        block.classList.remove("ann-hit", "ann-saved");
-        var inp = ctx.fileSection.querySelector(".ann-inline");
-        if (inp) inp.remove();
+      if (block.classList.contains("ann-saved")) {
+        block.classList.remove("ann-saved");
       } else {
         clearHighlights(ctx.fileSection);
-        block.classList.add("ann-hit");
         block.classList.add("ann-saved");
         var exact = (block.textContent || "").trim().slice(0, 300);
         var ctx2 = getTextContext(ctx.contentEl, exact);
@@ -488,7 +469,6 @@ function renderUI(
     if (exact.length === 0) return;
 
     clearHighlights(ctx.fileSection);
-    for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.add("ann-hit");
     for (var k = 0; k < hitEls.length; k++) hitEls[k].classList.add("ann-saved");
     var ctx2 = getTextContext(ctx.contentEl, exact);
     addAnnotation(ctx.file, hitEls, exact, ctx2.prefix, ctx2.suffix);

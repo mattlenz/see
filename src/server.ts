@@ -122,7 +122,7 @@ function renderUI(
     max-width: 960px;
     margin: 0 auto;
   }
-  header { margin-bottom: 2rem; }
+  header { margin-bottom: 2rem; user-select: none; -webkit-user-select: none; }
   h1 { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.25rem; }
   .prompt { color: #656d76; font-size: 1rem; }
   .file-section { margin-bottom: 2rem; }
@@ -382,7 +382,12 @@ function renderUI(
 
   document.addEventListener("mousedown", function (e) {
     var ctx = getContentContext(e);
-    if (!ctx) return;
+    if (!ctx) {
+      // Click outside content → clear all selections
+      var allSections = document.querySelectorAll(".file-section");
+      for (var s = 0; s < allSections.length; s++) clearHighlights(allSections[s]);
+      return;
+    }
     dragState = { startX: e.clientX, startY: e.clientY, ctx: ctx };
     selBox = document.createElement("div");
     selBox.className = "sel-box";

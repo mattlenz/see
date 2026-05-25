@@ -3,3 +3,6 @@ bin/
 bun.lockb
 *.tsbuildinfo
 dist/
+public/build/
+.DS_Store
+*.log

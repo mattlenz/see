@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "./client";
 
 interface Config {
@@ -14,6 +14,15 @@ export function App() {
     api.config.get().then(({ data }) => {
       if (data) setConfig(data);
     });
+  }, []);
+
+  // Tab close → cancel (sendBeacon is reliable on unload)
+  useEffect(() => {
+    const onUnload = () => {
+      navigator.sendBeacon("/cancel", "");
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
   }, []);
 
   if (!config) {

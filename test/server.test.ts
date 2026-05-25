@@ -187,4 +187,40 @@ describe("createServer", () => {
 
     server.stop();
   });
+
+  test("POST /cancel after submit is no-op", async () => {
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+
+    let cancelCalled = false;
+    server.onCancel(() => { cancelCalled = true; });
+
+    // First submit
+    await fetch(`http://localhost:${server.port}/submit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ global: "", files: [{ file: "a.md", response: "ok", annotations: [] }] }),
+    });
+    // Drain the response promise
+    await server.response;
+
+    // Then cancel — should not invoke the callback
+    const res = await fetch(`http://localhost:${server.port}/cancel`, { method: "POST" });
+    expect(res.status).toBe(200);
+    expect(cancelCalled).toBe(false);
+
+    server.stop();
+  });
+
+  test("GET /app.js serves client bundle", async () => {
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+
+    const res = await fetch(`http://localhost:${server.port}/app.js`);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain("createRoot");
+    expect(text).toContain("api.config");
+    expect(text).toContain("api.submit");
+
+    server.stop();
+  });
 });

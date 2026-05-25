@@ -1,3 +1,10 @@
+export class HelpError extends Error {
+  constructor() {
+    super("help");
+    this.name = "HelpError";
+  }
+}
+
 export interface CliOptions {
   files: string[];
   title: string;
@@ -65,6 +72,9 @@ export function parseArgs(argv: string[]): CliOptions {
         options.noOpen = true;
         i++;
         break;
+      case "--help":
+      case "-h":
+        throw new HelpError();
       default: {
         if (!arg.startsWith("-")) {
           options.files.push(arg);

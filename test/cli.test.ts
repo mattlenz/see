@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseArgs } from "../src/args";
+import { parseArgs, HelpError } from "../src/args";
 
 describe("parseArgs", () => {
   test("parses positional file arguments", () => {
@@ -95,5 +95,23 @@ describe("parseArgs", () => {
     expect(() => {
       parseArgs(["node", "see", "f.md", "--out", "--no-open"]);
     }).toThrow("--out requires a value");
+  });
+
+  test("--help throws HelpError", () => {
+    expect(() => {
+      parseArgs(["node", "see", "--help"]);
+    }).toThrow(HelpError);
+  });
+
+  test("-h throws HelpError", () => {
+    expect(() => {
+      parseArgs(["node", "see", "-h"]);
+    }).toThrow(HelpError);
+  });
+
+  test("--help with files still throws HelpError", () => {
+    expect(() => {
+      parseArgs(["node", "see", "doc.md", "--help"]);
+    }).toThrow(HelpError);
   });
 });

@@ -4,9 +4,23 @@ import { basename } from "path";
 import { setupTempDir } from "./temp";
 import { createServer } from "./server";
 import { formatOutput } from "./format";
-import { parseArgs } from "./args";
+import { parseArgs, HelpError } from "./args";
 import type { CliOptions } from "./args";
 import type { SubmissionData } from "./shared";
+
+const USAGE = `see — Let a human review your files
+
+Usage:
+  see <file> [...files] [options]
+
+Options:
+  --title <text>      Page title (default: "see")
+  --prompt <text>     Instruction shown to user (default: "Add your response")
+  --out, -o <file>    Write JSON output to file
+  --port, -p <num>    Preferred port (default: random)
+  --no-open           Print URL without opening browser
+  --help, -h          Show this help message
+`;
 
 // ─── Main ────────────────────────────────────────────────────────────────────
 
@@ -14,6 +28,10 @@ let opts: CliOptions;
 try {
   opts = parseArgs(process.argv);
 } catch (err) {
+  if (err instanceof HelpError) {
+    console.log(USAGE);
+    process.exit(0);
+  }
   console.error(`see: ${(err as Error).message}`);
   process.exit(1);
 }
@@ -64,25 +82,15 @@ if (!opts.noOpen) {
 
 const startTime = Date.now();
 
-let cancelled = false;
 let cancelReject: (err: Error) => void = () => {};
 const cancellation = new Promise<never>((_, reject) => {
   cancelReject = reject;
-  process.on("SIGINT", () => {
-    cancelled = true;
-    reject(new Error("cancelled"));
-  });
-  process.on("SIGTERM", () => {
-    cancelled = true;
-    reject(new Error("cancelled"));
-  });
+  process.on("SIGINT", () => reject(new Error("cancelled")));
+  process.on("SIGTERM", () => reject(new Error("cancelled")));
 });
 
 // Cancel button in the UI triggers the same flow as SIGINT
-server.onCancel(() => {
-  cancelled = true;
-  cancelReject(new Error("cancelled"));
-});
+server.onCancel(() => cancelReject(new Error("cancelled")));
 
 let result: SubmissionData;
 try {

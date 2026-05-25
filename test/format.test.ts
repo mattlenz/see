@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { formatOutput, type SubmissionData } from "../src/format";
+import { formatOutput } from "../src/format";
+import type { SubmissionData } from "../src/shared";
 
 describe("formatOutput", () => {
   test("produces valid AnnotationCollection structure", () => {

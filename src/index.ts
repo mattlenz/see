@@ -1,3 +1,4 @@
+#!/usr/bin/env bun
 import { existsSync } from "fs";
 import { basename } from "path";
 import { setupTempDir } from "./temp";
@@ -5,7 +6,7 @@ import { createServer } from "./server";
 import { formatOutput } from "./format";
 import { parseArgs } from "./args";
 import type { CliOptions } from "./args";
-import type { SubmissionData } from "./format";
+import type { SubmissionData } from "./shared";
 
 // ─── Main ────────────────────────────────────────────────────────────────────
 
@@ -42,7 +43,7 @@ process.on("exit", () => {
 
 // ─── Server ───────────────────────────────────────────────────────────────────
 
-const server = createServer(temp.dir, temp.entries, {
+const server = await createServer(temp.dir, temp.entries, {
   title: opts.title,
   prompt: opts.prompt,
   port: opts.port,

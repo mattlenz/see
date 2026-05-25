@@ -42,23 +42,9 @@ export interface W3COutput {
   };
 }
 
-// ─── Internal data from server ──────────────────────────────────────────────
+import type { SubmissionData, FileAnnotation } from "./shared";
 
-export interface FileAnnotation {
-  exact: string;
-  prefix: string;
-  suffix: string;
-  text: string;
-}
-
-export interface SubmissionData {
-  global?: string;
-  files: Array<{
-    file: string;
-    response: string;
-    annotations?: FileAnnotation[];
-  }>;
-}
+export type { SubmissionData, FileAnnotation };
 
 // ─── Output formatting ──────────────────────────────────────────────────────
 

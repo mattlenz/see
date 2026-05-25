@@ -3,7 +3,7 @@ import { createServer } from "../src/server";
 
 describe("createServer", () => {
   test("starts and returns a port", async () => {
-    const server = createServer("/tmp", [], {
+    const server = await createServer("/tmp", [], {
       title: "Test",
       prompt: "Test prompt",
       port: 0,
@@ -16,8 +16,8 @@ describe("createServer", () => {
     server.stop();
   });
 
-  test("serves HTML at GET /", async () => {
-    const server = createServer("/tmp", [
+  test("serves index.html at GET /", async () => {
+    const server = await createServer("/tmp", [
       { originalName: "test.md", tempName: "test.md", type: "markdown", ext: ".md" },
     ], {
       title: "My Title",
@@ -28,15 +28,42 @@ describe("createServer", () => {
     const res = await fetch(`http://localhost:${server.port}/`);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain("My Title");
-    expect(html).toContain("My Prompt");
-    expect(html).toContain("test.md");
+    expect(html).toContain("<div id=\"root\">");
+    expect(html).toContain("app.js");
 
     server.stop();
   });
 
-  test("returns 404 for unknown routes", async () => {
-    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+  test("serves /config endpoint", async () => {
+    const server = await createServer("/tmp", [
+      { originalName: "test.md", tempName: "test.md", type: "markdown", ext: ".md" },
+    ], {
+      title: "My Title",
+      prompt: "My Prompt",
+      port: 0,
+    });
+
+    const res = await fetch(`http://localhost:${server.port}/config`);
+    expect(res.status).toBe(200);
+    const config = await res.json();
+    expect(config.title).toBe("My Title");
+    expect(config.prompt).toBe("My Prompt");
+    expect(config.entries).toHaveLength(1);
+    expect(config.entries[0].originalName).toBe("test.md");
+    expect(config.entries[0].type).toBe("markdown");
+
+    server.stop();
+  });
+
+  test("returns 404 for unknown static routes", async () => {
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+    const res = await fetch(`http://localhost:${server.port}/nonexistent.html`);
+    expect(res.status).toBe(404);
+    server.stop();
+  });
+
+  test("returns 404 for unknown API routes", async () => {
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
     const res = await fetch(`http://localhost:${server.port}/unknown`);
     expect(res.status).toBe(404);
     server.stop();
@@ -47,7 +74,7 @@ describe("createServer", () => {
     Bun.spawnSync(["mkdir", "-p", tmpDir]);
     Bun.write(tmpDir + "/hello.md", "# Hello World");
 
-    const server = createServer(tmpDir, [
+    const server = await createServer(tmpDir, [
       { originalName: "hello.md", tempName: "hello.md", type: "markdown", ext: ".md" },
     ], { title: "t", prompt: "p", port: 0 });
 
@@ -61,21 +88,22 @@ describe("createServer", () => {
   });
 
   test("GET /files/:name returns 404 for missing file", async () => {
-    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
     const res = await fetch(`http://localhost:${server.port}/files/nonexistent.md`);
     expect(res.status).toBe(404);
     server.stop();
   });
 
   test("path traversal returns 404 (URL normalized)", async () => {
-    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+    // fetch() normalizes .. away, so the server sees /etc/passwd
     const res = await fetch(`http://localhost:${server.port}/files/../../etc/passwd`);
     expect(res.status).toBe(404);
     server.stop();
   });
 
   test("POST /submit returns ok and resolves promise", async () => {
-    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
 
     const res = await fetch(`http://localhost:${server.port}/submit`, {
       method: "POST",
@@ -99,7 +127,7 @@ describe("createServer", () => {
   });
 
   test("POST /submit parses annotations", async () => {
-    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
 
     await fetch(`http://localhost:${server.port}/submit`, {
       method: "POST",
@@ -124,21 +152,21 @@ describe("createServer", () => {
     server.stop();
   });
 
-  test("POST /submit returns 400 for invalid JSON", async () => {
-    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+  test("POST /submit returns 422 for missing body", async () => {
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
 
     const res = await fetch(`http://localhost:${server.port}/submit`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: "not-json",
+      body: JSON.stringify({}),
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
 
     server.stop();
   });
 
   test("POST /cancel invokes the onCancel callback", async () => {
-    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
 
     let cancelled = false;
     server.onCancel(() => { cancelled = true; });
@@ -150,7 +178,7 @@ describe("createServer", () => {
   });
 
   test("POST /cancel returns ok", async () => {
-    const server = createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
+    const server = await createServer("/tmp", [], { title: "t", prompt: "p", port: 0 });
 
     const res = await fetch(`http://localhost:${server.port}/cancel`, { method: "POST" });
     expect(res.status).toBe(200);
